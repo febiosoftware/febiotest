@@ -106,6 +106,21 @@ absolute paths where needed. Each case must be a table with a nonempty `input`
 path. A category groups cases for selection, and duplicate resolved input paths
 are rejected.
 
+### Environment variables
+
+Use the optional top-level `[environment]` table to set environment variables
+for every FEBio process. For example, set the number of OpenMP threads:
+
+```toml
+[environment]
+OMP_NUM_THREADS = 8
+```
+
+Values may be strings or integers, so `OMP_NUM_THREADS = "8"` also works.
+Integers are converted to strings before FEBio is launched. Configured entries
+override matching inherited variables; other environment variables are
+inherited as usual. Omit the table to inherit the environment without overrides.
+
 ### Tasks and options
 
 Set `task` in `[febio]` to apply a task to every case in the suite. Each case

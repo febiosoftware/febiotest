@@ -51,11 +51,23 @@ class ConfigTests(unittest.TestCase):
         settings = self.load()
         self.assertEqual(settings.executable, "febio")
         self.assertEqual(settings.arguments, ["-silent"])
+        self.assertEqual(settings.environment, {})
         self.assertEqual(settings.config_dir, self.directory)
         self.assertEqual(settings.gold_standard, self.directory / "baseline.json")
         self.assertEqual(settings.cases[0].path, self.directory / "models" / "one.feb")
         self.assertEqual(settings.cases[0].identifier, "models/one.feb")
         self.assertEqual(len(settings.cases), 3)
+
+    def test_environment_table(self):
+        for value in ('"8"', '8', '-2'):
+            with self.subTest(value=value):
+                self.config_path.write_text(VALID_CONFIG + '\n[environment]\nOMP_NUM_THREADS = ' + value + '\n', encoding="utf-8")
+                self.assertEqual(self.load().environment, {"OMP_NUM_THREADS": value.strip('"')})
+        for entry in ('OMP_NUM_THREADS = true', 'OMP_NUM_THREADS = 1.5', '"" = "x"', '"bad=name" = "x"'):
+            with self.subTest(entry=entry):
+                self.config_path.write_text(VALID_CONFIG + '\n[environment]\n' + entry + '\n', encoding="utf-8")
+                with self.assertRaisesRegex(FEBioTestError, "environment must be a table"):
+                    self.load()
 
     def test_missing_required_sections(self):
         from febiotest.config import _validate_config

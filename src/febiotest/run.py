@@ -1,3 +1,4 @@
+import os
 import subprocess
 import time
 from .types import Settings, Case
@@ -15,10 +16,13 @@ def run_case(settings : Settings, case: Case):
     
     # Run the case
     start = time.monotonic()
+    environment = os.environ.copy()
+    environment.update(settings.environment)
     result = subprocess.run(
         [settings.executable, *args],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
+        env=environment,
     )
     elapsed = time.monotonic() - start
     return result.returncode, elapsed

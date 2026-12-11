@@ -22,7 +22,7 @@ class TaskRunTests(unittest.TestCase):
         self.options = self.directory / "control.ops"
         self.log = self.directory / "control.optimize.log"
         self.case = Case(self.model, "model.feb", "optimization", self.options, self.log)
-        self.settings = SimpleNamespace(executable="febio4", arguments=["-silent"], task="optimize", config_dir=self.directory,
+        self.settings = SimpleNamespace(executable="febio4", arguments=["-silent"], task="optimize", config_dir=self.directory, environment={},
                                         statistics=[{"name": "iterations", "rule": "file_pattern", "source": "{log}",
                                                      "pattern": r"Iterations: (?P<value>\d+)",
                                                      "type": "integer"}])
@@ -39,6 +39,16 @@ class TaskRunTests(unittest.TestCase):
         self.assertEqual(run.call_args_list[1].args[0],
                          ["febio4", "-silent", "-i", str(other.path), "-task=optimize"])
         self.assertEqual(self.settings.arguments, ["-silent"])
+
+    @patch("febiotest.run.subprocess.run")
+    def test_environment_overrides_inherited_values(self, run):
+        self.settings.environment = {"OMP_NUM_THREADS": "8"}
+        with patch.dict(os.environ, {"OMP_NUM_THREADS": "2", "FEBIOTEST_INHERITED": "yes"}):
+            run_case(self.settings, self.case)
+            environment = run.call_args.kwargs["env"]
+            self.assertEqual(environment["OMP_NUM_THREADS"], "8")
+            self.assertEqual(environment["FEBIOTEST_INHERITED"], "yes")
+            self.assertEqual(os.environ["OMP_NUM_THREADS"], "2")
 
     @patch("febiotest.run.subprocess.run")
     def test_no_task_command(self, run):

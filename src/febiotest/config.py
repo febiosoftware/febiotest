@@ -42,6 +42,15 @@ def _validate_config(config):
     if not isinstance(arguments, list) or not all(isinstance(arg, str) for arg in arguments):
         raise FEBioTestError("febio.args must be a list of strings")    
 
+    # Validate the environment section if present.
+    environment = config.get("environment", {})
+    if not isinstance(environment, dict) or not all(
+        isinstance(name, str) and name.strip() and "=" not in name and "\0" not in name
+        and ((isinstance(value, str) and "\0" not in value) or type(value) is int)
+        for name, value in environment.items()
+    ):
+        raise FEBioTestError("environment must be a table of valid variable names and string or integer values")
+
 def _extract_cases(config, config_path, args):
     cases = []
     identifiers = set()
@@ -153,4 +162,5 @@ def load_config(args):
     # Return the fully constructed settings object.
     arguments = config["febio"].get("args", [])
     return Settings(executable, arguments, task, cases, config["statistics"],
-                    args.record, gold_standard, args.overwrite, config_path.parent, filename_filter, args.category)
+                    args.record, gold_standard, args.overwrite, config_path.parent, filename_filter, args.category,
+                    {name: str(value) for name, value in config.get("environment", {}).items()})

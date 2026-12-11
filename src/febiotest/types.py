@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 import re
 
@@ -26,3 +26,4 @@ class Settings:
     config_dir: Path
     filename_filter: re.Pattern | None
     category_filter: str | None
+    environment: dict[str, str] = field(default_factory=dict)
