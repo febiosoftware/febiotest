@@ -1,0 +1,107 @@
+import re
+import sys
+from pathlib import Path
+
+
+def _source_path(settings, case, rule):
+    """Resolve a configured file source for a case."""
+    source = re.sub(r"\{(?:input\.stem|log\.stem|log)\}",
+                    lambda match: (case.path.stem if match.group() == "{input.stem}"
+                                   else case.log.stem if match.group() == "{log.stem}"
+                                   else str(case.log)),
+                    rule["source"])
+    return (settings.config_dir / Path(source)).resolve()
+
+def _snapshot_files(settings, case):
+    """Capture file state before launch, preserving errors for collection."""
+    snapshots = {}
+    for rule in settings.statistics:
+        if rule.get("rule") in ("file_size", "file_pattern"):
+            path = _source_path(settings, case, rule)
+            if path not in snapshots:
+                try:
+                    snapshots[path] = path.stat()
+                except FileNotFoundError:
+                    snapshots[path] = None
+                except OSError as error:
+                    snapshots[path] = error
+    return snapshots
+
+
+def _apply_file_pattern(log_path, rule):
+    """Apply a configured regex to a text file and convert its captured value.
+
+    Each rule must match exactly one line and contain a named 'value' group
+    or a (?VALUE) placeholder appropriate for its numeric type.
+    """
+    lines = log_path.read_text(encoding="utf-8").splitlines()
+    results = {}
+    name = rule["name"]
+    pattern_text = rule["pattern"]
+    placeholder_count = pattern_text.count("(?VALUE)")
+    if placeholder_count:
+        if placeholder_count != 1:
+            raise ValueError(f"Statistic {name!r}: use only one (?VALUE) placeholder")
+        # Replace the placeholder with a neutral group before checking for an
+        # existing named capture; the placeholder itself is not valid regex.
+        if "value" in re.compile(pattern_text.replace("(?VALUE)", "(?:)")).groupindex:
+            raise ValueError(f"Statistic {name!r}: cannot combine (?VALUE) with a named 'value' group")
+        value_patterns = {
+            "integer": r"[-+]?\d+",
+            "float": r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?",
+        }
+        value_pattern = value_patterns.get(rule["type"])
+        if value_pattern is None:
+            raise ValueError(f"Statistic {name!r}: unsupported type {rule['type']!r}")
+        pattern_text = pattern_text.replace("(?VALUE)", f"(?P<value>{value_pattern})")
+    pattern = re.compile(pattern_text)
+    if "value" not in pattern.groupindex:
+        raise ValueError(f"Statistic {name!r} needs a named 'value' capture group")
+    matches = [match for line in lines if (match := pattern.search(line))]
+    if len(matches) != 1:
+        raise ValueError(f"Statistic {name!r}: expected one match, found {len(matches)}")
+    value = matches[0].group("value")
+    if rule["type"] == "integer":
+        results[name] = int(value)
+    elif rule["type"] == "float":
+        results[name] = float(value)
+    else:
+        raise ValueError(f"Statistic {name!r}: unsupported type {rule['type']!r}")
+    return results
+
+def _collect_results(settings, case, returncode, elapsed, previous_files=None):
+    """Collect each configured statistic independently for one case."""
+    results = {"febio_exit_code": returncode}
+    errors = []
+    failure_errors = False
+    for rule in settings.statistics:
+        name = rule.get("name", "<unnamed>")
+        try:
+            statistic_rule = rule["rule"]
+            if statistic_rule == "process_runtime":
+                # we want to only record the elapsed time to two digits after the decimal point
+                results[name] = round(elapsed, 2)
+            elif statistic_rule in ("file_size", "file_pattern"):
+                path = _source_path(settings, case, rule)
+                if previous_files is None or path not in previous_files:
+                    raise ValueError(f"No prior file metadata for: {path}")
+                previous = previous_files[path]
+                if isinstance(previous, OSError):
+                    raise ValueError(f"Unable to inspect file before run: {path}: {previous}")
+                current = path.stat()
+                if previous is not None and previous.st_mtime_ns == current.st_mtime_ns:
+                    raise ValueError(f"File was not updated: {path}")
+                if statistic_rule == "file_size":
+                    results[name] = current.st_size
+                else:
+                    results.update(_apply_file_pattern(path, rule))
+            else:
+                raise ValueError(f"Unsupported statistic rule: {statistic_rule!r}")
+        except (OSError, KeyError, TypeError, ValueError, re.error) as error:
+            errors.append(f"{name}: {error}")
+            failure_errors |= rule.get("fail_on_difference", True)
+    if errors:
+        # Keep successful values and explain each unavailable statistic.
+        results["collection_error"] = "; ".join(errors)
+        print(f"Unable to collect statistics: {results['collection_error']}", file=sys.stderr)
+    return results, not failure_errors

@@ -1,0 +1,29 @@
+import sys
+from .errors import FEBioTestError
+from .cl import process_cl_args
+from .config import load_config
+from .test import run_test_suite
+
+def main():
+    """Main application entry point.
+
+    Load settings, run test suite, and collect results.
+    """
+    try:
+        # process command line
+        args = process_cl_args()
+
+        # Load settings and prepare the test environment.
+        settings = load_config(args)
+
+        # run the test suite and write results
+        return run_test_suite(settings)
+
+    except (FEBioTestError) as error:
+        print(f"Unable to run FEBio or process results: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    # Run the program only when this module is invoked as the entry point.
+    sys.exit(main())

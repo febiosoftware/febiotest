@@ -1,2 +1,205 @@
-# febiotest
-Testing framework for FEBio
+# FEBio test suites
+
+`febiotest` runs FEBio models, collects configured statistics, and compares
+them with a recorded gold standard. A suite is described by a TOML
+configuration file that you create for your FEBio installation and models.
+
+## Installation
+
+Python 3.11 or newer is required. From the repository root, install the package
+into your chosen Python environment:
+
+```powershell
+python -m pip install .
+```
+
+For development, install in editable mode instead. Changes to the source are
+then available without reinstalling; reinstall after changing package metadata:
+
+```powershell
+python -m pip install -e .
+```
+
+The package is installed only for the Python environment used by the command.
+You can use a virtual environment to keep it separate from other projects.
+To uninstall it from that environment, run:
+
+```powershell
+python -m pip uninstall febiotest
+```
+
+Uninstalling an editable installation does not delete the source repository.
+
+## Running a suite
+
+A FEBio executable is required. Create a suite configuration as described
+below, using paths to your executable and models. Then run the suite from your
+chosen working directory, replacing `path/to/suite.toml` with your
+configuration path:
+
+```powershell
+python -m febiotest path/to/suite.toml --record
+python -m febiotest path/to/suite.toml
+```
+
+The first command runs the full suite and records its gold standard. Review
+that file before using it as the reference for later runs. The second command
+compares current results against it. `--record` refuses to overwrite an existing
+gold standard; use `--record --overwrite` when intentionally replacing it.
+Recording is refused if a case fails or any configured statistic cannot be
+collected, even if that statistic is marked non-failing.
+
+The same commands work on Linux and macOS. The config path is required. Run
+`python -m febiotest --help` for the command-line reference.
+
+Options:
+
+- `--febio PATH` overrides the configured executable.
+- `--category NAME` selects a case category.
+- `--filter REGEX` selects cases whose input filename matches a Python regular
+  expression. It can be combined with `--category`.
+- `--record` records a gold standard; `--overwrite` permits replacing one.
+  Neither filter can be used with `--record`, and `--overwrite` requires it.
+
+The runner writes `test_results.json` in the current working directory as
+cases finish, replacing any existing file. Comparison runs also replace
+`comparison_report.txt` there. The results file and gold standard must be
+different paths. The process returns a nonzero status for a failed case,
+failure-policy collection error, or failing comparison difference.
+
+## Configuration
+
+A minimal suite might look like this. Replace the example paths with paths to
+your own executable and models:
+
+```toml
+[febio]
+executable = "/path/to/febio4"
+args = ["-silent"] # optional; passed to every case
+
+[gold_standard]
+path = "gold_standard.json"
+
+[[cases]]
+category = "mechanics"
+files = [
+  { input = "models/one.feb" },
+  { input = "models/two.feb" },
+]
+
+[[statistics]]
+name = "iterations"
+rule = "file_pattern"
+source = "{log}"
+pattern = 'Total number of equilibrium iterations.*:\s*(?VALUE)'
+type = "integer"
+
+[[statistics]]
+name = "runtime (sec)"
+rule = "process_runtime"
+fail_on_difference = false
+```
+
+Input, options, and gold-standard paths are resolved relative to the TOML file.
+`febio.executable` and entries in `febio.args` are passed as supplied; use
+absolute paths where needed. Each case must be a table with a nonempty `input`
+path. A category groups cases for selection, and duplicate resolved input paths
+are rejected.
+
+### Tasks and options
+
+Set `task` in `[febio]` to apply a task to every case in the suite. Each case
+may also specify an options file:
+
+```toml
+[febio]
+executable = "/path/to/febio4"
+task = "optimize"
+
+[[cases]]
+category = "optimization"
+files = [{ input = "models/model.feb", options = "models/control.ops" }]
+```
+
+The corresponding invocation is `febio4 -i model.feb -task=optimize
+control.ops`, with resolved paths and any configured `args`. Omit `options`
+for a task that does not need a file. An options file requires a configured
+task. When one is supplied, statistics use its path with a `.log` extension
+(for example, `control.log`); otherwise they use the input path with `.log`.
+Cases currently run sequentially; use unique options files for task cases to
+avoid shared output filenames.
+
+### Statistics
+
+Each `[[statistics]]` entry has a `name` and `rule`. Supported rules are:
+
+| Rule | Value collected |
+| --- | --- |
+| `file_size` | Size in bytes of the file specified by `source`. |
+| `file_pattern` | A numeric value captured from the text file specified by `source`. Requires `pattern` and `type`. |
+| `process_runtime` | FEBio process elapsed time in seconds, rounded to two decimal places. |
+
+For other output files, `file_size` and `file_pattern` take an explicit `source`
+path. The path can contain `{input.stem}` for the input filename without its
+final extension, or `{log.stem}` for the log filename without its final
+extension. The log name is derived from the options file for a task with
+options, and from the input file otherwise. Use `{log}` for the complete
+resolved log path, including its directory and extension:
+
+```toml
+[[statistics]]
+name = "results size"
+rule = "file_size"
+source = "results/{input.stem}.csv"
+
+[[statistics]]
+name = "log size"
+rule = "file_size"
+source = "{log}"
+
+[[statistics]]
+name = "objective"
+rule = "file_pattern"
+source = "results/{input.stem}.txt"
+pattern = 'Objective:\s*(?VALUE)'
+type = "float"
+```
+
+Relative source paths are resolved from the configuration file's directory;
+absolute paths are also supported. For example, an input named `models/a.feb`
+uses `results/a.csv` relative to the configuration directory. An explicit path
+or a substituted stem does not automatically include the original file's directory;
+include that directory in `source` when needed. An explicit path
+without a placeholder refers to the same file for every case. Cases run
+sequentially, but shared output paths would conflict in a future parallel run.
+
+`fail_on_difference` defaults to `true`. Set it to `false` for a statistic
+whose differences should be displayed without failing the comparison; those
+columns are marked with `*`. Values are compared exactly. A missing or
+unchanged required output file causes a collection error, preventing a stale
+log, plot, or configured file from being treated as current output. FEBio exit codes also affect
+the run status.
+
+The console table shows integer differences from the baseline, and uses green
+for matches, red for failing differences, and yellow for non-failing
+differences when the terminal supports color. Record mode has no comparison
+colors. Set `NO_COLOR` to a nonempty value to suppress colors.
+
+## Pattern statistics
+
+`file_pattern` statistics can use `(?VALUE)` for a numeric capture, with `type`
+set to `integer` or `float`. For example:
+
+```toml
+[[statistics]]
+name = "objective"
+rule = "file_pattern"
+source = "{log}"
+pattern = 'Final objective value.*:\s*(?VALUE)'
+type = "float"
+```
+
+Floating-point captures support signs, decimals, and scientific notation.
+Patterns with an explicit `(?P<value>...)` capture are also supported. Use
+exactly one `(?VALUE)` placeholder, and do not combine it with an explicit
+`value` capture group. Each pattern must match exactly one line in the selected text file.
