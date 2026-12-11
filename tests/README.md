@@ -1,9 +1,9 @@
 # Running the tests
 
-From the repository root, make the source package available and run all tests:
+After installing the package as described in the main README, run all tests from
+the repository root:
 
 ```powershell
-$env:PYTHONPATH = "src"
 python -m unittest discover -s tests
 ```
 
