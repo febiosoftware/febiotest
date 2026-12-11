@@ -288,3 +288,20 @@ class TaskRunTests(unittest.TestCase):
         self.assertEqual(_table_colors(rules, self.case, results, {}),
                          [None, "31", "31", "33", "31", "33"])
 
+
+
+class AdditionalRunTests(unittest.TestCase):
+    def test_case_failures_and_incremental_results(self):
+        cases = [Case(Path(f'{name}.feb'), f'{name}.feb') for name in ('exit', 'collection', 'launch', 'success')]
+        settings = SimpleNamespace(cases=cases, statistics=[])
+        outcomes = [(2, 1), (0, 1), OSError('launch failed'), (0, 1)]
+        collected = [({'febio_exit_code': 2}, True), ({'febio_exit_code': 0, 'collection_error': 'missing'}, False), ({'febio_exit_code': 0}, True)]
+        saved = []
+        with patch('febiotest.test._snapshot_files', return_value={}), patch('febiotest.test.run_case', side_effect=outcomes), patch('febiotest.test._collect_results', side_effect=collected), patch('febiotest.test.write_test_results', side_effect=lambda settings, results, path, overwrite: saved.append(list(results))) as write, redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            failed, results = run_all_cases(settings, Path('results.json'), None)
+        self.assertEqual(failed, {case.path for case in cases[:3]})
+        self.assertEqual(results[2][1]['launch_error'], 'launch failed')
+        self.assertEqual(write.call_count, 4)
+        self.assertEqual([len(snapshot) for snapshot in saved], [1, 2, 3, 4])
+        self.assertEqual(len(results), 4)
+

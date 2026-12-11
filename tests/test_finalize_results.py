@@ -46,3 +46,18 @@ class FinalizeResultsTests(unittest.TestCase):
                 status = finalize_results(settings, {cases[2].path}, results, baseline, root / "results.json")
             self.assertEqual(status, 1)
             self.assertIn("Test cases: 3 run, 1 passed, 2 failed\nDifferences from gold standard:", output.getvalue())
+
+
+from febiotest.types import Case
+
+
+class AdditionalFinalizeResultsTests(unittest.TestCase):
+    def test_successful_record(self):
+        settings = SimpleNamespace(record=True, gold_standard=Path('gold.json'), overwrite=False)
+        case = Case(Path('a.feb'), 'a.feb')
+        results = [(case, {'value': 1})]
+        with patch('febiotest.test.write_test_results') as write, redirect_stdout(StringIO()) as output:
+            self.assertEqual(finalize_results(settings, set(), results, None, Path('results.json')), 0)
+        write.assert_called_once_with(settings, results, settings.gold_standard, False)
+        self.assertIn('Gold standard written', output.getvalue())
+

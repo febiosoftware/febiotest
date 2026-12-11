@@ -57,6 +57,26 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(settings.cases[0].identifier, "models/one.feb")
         self.assertEqual(len(settings.cases), 3)
 
+    def test_missing_required_sections(self):
+        from febiotest.config import _validate_config
+        for section in ('febio', 'cases', 'statistics'):
+            config = {'febio': {}, 'cases': [], 'statistics': []}
+            del config[section]
+            with self.subTest(section=section), self.assertRaisesRegex(FEBioTestError, f"Missing '{section}' section"):
+                _validate_config(config)
+
+    def test_invalid_task_gold_path_and_empty_category_selection(self):
+        for config, message in [
+            (VALID_CONFIG.replace('executable = "febio"', 'executable = "febio"\ntask = " "'), 'febio.task'),
+            (VALID_CONFIG.replace('path = "baseline.json"', 'path = ""'), 'gold_standard.path'),
+        ]:
+            self.config_path.write_text(config, encoding='utf-8')
+            with self.subTest(message=message), self.assertRaisesRegex(FEBioTestError, message):
+                self.load()
+        self.config_path.write_text(VALID_CONFIG, encoding='utf-8')
+        with self.assertRaisesRegex(FEBioTestError, 'No cases configured'):
+            self.load(category='missing')
+
     def test_executable_override_and_combined_filters(self):
         settings = self.load(febio="other-febio", category="mechanics", filter=r"two\.feb$")
         self.assertEqual(settings.executable, "other-febio")

@@ -25,3 +25,37 @@ class BaselineTests(unittest.TestCase):
             self.assertEqual(compare_results(settings, [(case, {"iterations": 5})], baseline), [])
             self.assertEqual(compare_results(settings, [(case, {"iterations": 6})], baseline),
                              [(True, "model.feb: iterations: expected 5; actual 6")])
+
+
+import re
+from febiotest.errors import FEBioTestError
+
+
+class AdditionalBaselineTests(unittest.TestCase):
+    def test_baseline_validation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / 'gold.json'
+            with self.assertRaises(FEBioTestError):
+                load_gold_standard(path, root)
+            path.write_text('{')
+            with self.assertRaises(FEBioTestError):
+                load_gold_standard(path, root)
+            for data in ({'format_version': 2, 'cases': []}, {'format_version': 1, 'cases': [{}]}, {'format_version': 1, 'cases': [{'input': 'a', 'results': {}}, {'input': './a', 'results': {}}]}):
+                path.write_text(json.dumps(data))
+                with self.subTest(data=data), self.assertRaises(ValueError):
+                    load_gold_standard(path, root)
+
+    def test_baseline_missing_cases_keys_and_filters(self):
+        a, b = Case(Path('a.feb'), 'a.feb'), Case(Path('b.feb'), 'b.feb')
+        baseline = {a.path: {'input': 'a.feb', 'category': 'one', 'results': {'old': 1}}, b.path: {'input': 'b.feb', 'category': 'two', 'results': {}}}
+        settings = SimpleNamespace(statistics=[], filename_filter=None, category_filter=None)
+        differences = compare_results(settings, [(a, {'new': 2})], baseline)
+        self.assertEqual(len(differences), 3)
+        self.assertTrue(any('missing from gold standard' in message for _, message in differences))
+        self.assertTrue(any('missing from run' in message for _, message in differences))
+        self.assertTrue(any('missing from current suite' in message for _, message in differences))
+        self.assertIn('no gold standard case', compare_results(settings, [(Case(Path('c.feb'), 'c.feb'), {})], {})[0][1])
+        settings.filename_filter = re.compile('a')
+        settings.category_filter = 'one'
+        self.assertEqual(compare_results(settings, [(a, {'old': 1})], baseline), [])
