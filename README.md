@@ -76,6 +76,11 @@ also replace `suite.comparison.txt` there. The results file and gold standard mu
 different paths. The process returns a nonzero status for a failed case,
 failure-policy collection error, or failing comparison difference.
 
+Results and gold standards use format version 1. Their `statistics` array
+contains objects with `name` and `fail_on_difference`; case result arrays
+follow that same order. Files using the earlier array of statistic-name strings
+must be regenerated before they can be used as gold standards.
+
 During a run, completed cases are flushed to `suite.recovery.jsonl` in the
 working directory. After interruption, rerun the same command with `--recover`
 to reuse recorded cases. The file is removed after the final output is written.

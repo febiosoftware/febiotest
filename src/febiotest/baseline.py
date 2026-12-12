@@ -13,8 +13,14 @@ def load_gold_standard(path, config_dir):
     
     if not isinstance(baseline, dict) or baseline.get("format_version") != 1 or not isinstance(baseline.get("cases"), list):
         raise ValueError("Invalid or unsupported gold standard format")
-    names = baseline.get("statistics")
-    if (not isinstance(names, list) or any(not isinstance(name, str) or not name.strip() for name in names)
+    statistics = baseline.get("statistics")
+    if (not isinstance(statistics, list) or any(
+            not isinstance(rule, dict) or not isinstance(rule.get("name"), str)
+            or not rule["name"].strip() or type(rule.get("fail_on_difference")) is not bool
+            for rule in statistics)):
+        raise ValueError("Invalid statistics in gold standard")
+    names = [rule["name"] for rule in statistics]
+    if (any(not name.strip() for name in names)
             or len(set(names)) != len(names)
             or any(name in {"febio_exit_code", "collection_error", "launch_error"} for name in names)):
         raise ValueError("Invalid statistics in gold standard")

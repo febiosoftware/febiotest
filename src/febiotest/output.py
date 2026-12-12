@@ -74,7 +74,8 @@ def write_test_results(settings, test_results, filepath, overwrite: bool = False
         "created_at": datetime.now(timezone.utc).isoformat(),
         "febio_executable": str(settings.executable),
         "febio_arguments": settings.arguments,
-        "statistics": names,
+        "statistics": [{"name": rule["name"], "fail_on_difference": rule.get("fail_on_difference", True)}
+                       for rule in settings.statistics],
         "cases": cases,
     }
     # Write the new gold standard.
