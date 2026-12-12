@@ -1,13 +1,15 @@
 import tempfile
 import unittest
 import os
+import sys
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from febiotest.run import run_case
+from febiotest.errors import FEBioTestError
+from febiotest.run import start_case
 from febiotest.statistics import (_apply_file_pattern, _collect_results, _snapshot_files, _source_path)
 from febiotest.test import _format_table_row, _table_colors, run_all_cases
 from febiotest.types import Case
@@ -27,35 +29,35 @@ class TaskRunTests(unittest.TestCase):
                                                      "pattern": r"Iterations: (?P<value>\d+)",
                                                      "type": "integer"}])
 
-    @patch("febiotest.run.subprocess.run")
+    @patch("febiotest.run.subprocess.Popen")
     def test_task_command_with_options_and_isolated_arguments(self, run):
         run.return_value.returncode = 0
-        run_case(self.settings, self.case)
+        start_case(self.settings, self.case)
         other = Case(self.directory / "other.feb", "other.feb", "optimization", None,
                      self.directory / "other.log")
-        run_case(self.settings, other)
+        start_case(self.settings, other)
         self.assertEqual(run.call_args_list[0].args[0],
                          ["febio4", "-silent", "-i", str(self.model), "-task=optimize", str(self.options)])
         self.assertEqual(run.call_args_list[1].args[0],
                          ["febio4", "-silent", "-i", str(other.path), "-task=optimize"])
         self.assertEqual(self.settings.arguments, ["-silent"])
 
-    @patch("febiotest.run.subprocess.run")
+    @patch("febiotest.run.subprocess.Popen")
     def test_environment_overrides_inherited_values(self, run):
         self.settings.environment = {"OMP_NUM_THREADS": "8"}
         with patch.dict(os.environ, {"OMP_NUM_THREADS": "2", "FEBIOTEST_INHERITED": "yes"}):
-            run_case(self.settings, self.case)
+            start_case(self.settings, self.case)
             environment = run.call_args.kwargs["env"]
             self.assertEqual(environment["OMP_NUM_THREADS"], "8")
             self.assertEqual(environment["FEBIOTEST_INHERITED"], "yes")
             self.assertEqual(os.environ["OMP_NUM_THREADS"], "2")
 
-    @patch("febiotest.run.subprocess.run")
+    @patch("febiotest.run.subprocess.Popen")
     def test_no_task_command(self, run):
         run.return_value.returncode = 0
         self.settings.task = None
         self.case.options = None
-        run_case(self.settings, self.case)
+        start_case(self.settings, self.case)
         self.assertEqual(run.call_args.args[0], ["febio4", "-silent", "-i", str(self.model)])
 
     def test_collects_from_task_log_not_input_log(self):
@@ -214,7 +216,7 @@ class TaskRunTests(unittest.TestCase):
             self.assertIn(f"expected one match, found {count}", results["collection_error"])
 
     @patch("febiotest.test.write_test_results")
-    @patch("febiotest.run.subprocess.run")
+    @patch("febiotest.run.subprocess.Popen")
     def test_file_size_snapshots_before_process_runs(self, run, write_results):
         self.settings.config_dir = self.directory
         self.settings.cases = [self.case]
@@ -230,7 +232,7 @@ class TaskRunTests(unittest.TestCase):
         def produce_file(*args, **kwargs):
             path.write_bytes(b"value: 8")
             os.utime(path, ns=(old_time + 2_000_000_000, old_time + 2_000_000_000))
-            return SimpleNamespace(returncode=0)
+            return SimpleNamespace(poll=lambda: 0)
 
         run.side_effect = produce_file
         with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
@@ -301,13 +303,227 @@ class TaskRunTests(unittest.TestCase):
 
 
 class AdditionalRunTests(unittest.TestCase):
+    def test_runner_paths_are_reserved_for_serial_and_parallel_cases(self):
+        root = Path.cwd()
+        results_path = root / 'test_results.json'
+        gold_standard = root / 'gold.json'
+        cases = [Case(root / 'other.feb', 'other.feb'),
+                 Case(root / 'test_results.feb', 'test_results.feb')]
+        settings = SimpleNamespace(cases=cases, config_dir=root, gold_standard=gold_standard)
+        for limit in (1, 2):
+            for source, reserved in (('{input.stem}.json', 'results file'),
+                                     ('comparison_report.txt', 'comparison report'),
+                                     ('gold.json', 'gold standard')):
+                settings.statistics = [{'name': 'size', 'rule': 'file_size', 'source': source}]
+                with (self.subTest(limit=limit, source=source),
+                      patch('febiotest.test.start_case') as start, redirect_stdout(StringIO()),
+                      self.assertRaisesRegex(FEBioTestError, reserved)):
+                    run_all_cases(settings, results_path, None, limit)
+                start.assert_not_called()
+
+    def test_cleanup_stops_a_real_direct_child(self):
+        cases = [Case(Path(name), name) for name in ('a.feb', 'b.feb')]
+        settings = SimpleNamespace(executable=sys.executable,
+                                   arguments=['-c', 'import time; time.sleep(10)'],
+                                   task=None, environment={}, cases=cases, statistics=[])
+        launched = []
+
+        def launch(settings, case):
+            process, start = start_case(settings, case)
+            launched.append(process)
+            return process, start
+
+        try:
+            with (patch('febiotest.test.start_case', side_effect=launch),
+                  patch('febiotest.test._snapshot_files', side_effect=[{}, RuntimeError('snapshot failed')]),
+                  redirect_stdout(StringIO()), self.assertRaisesRegex(RuntimeError, 'snapshot failed')):
+                run_all_cases(settings, Path('results.json'), None, 2)
+            self.assertEqual(len(launched), 1)
+            self.assertIsNotNone(launched[0].poll())
+        finally:
+            for process in launched:
+                if process.poll() is None:
+                    process.kill()
+                    process.wait(timeout=3)
+
+    def test_parallel_rejects_shared_output_paths_before_launching(self):
+        root = Path.cwd()
+        shared = root / 'shared.log'
+        unique = root / 'unique.log'
+        scenarios = [
+            ('logs', (shared, shared), [], shared),
+            ('sources', (shared, unique), [
+                {'name': 'size', 'rule': 'file_size', 'source': 'output/../shared.dat'},
+            ], root / 'shared.dat'),
+            ('log and source', (shared, unique), [
+                {'name': 'size', 'rule': 'file_size', 'source': '{input.stem}.log'},
+            ], shared),
+        ]
+        for name, logs, rules, expected_path in scenarios:
+            cases = [Case(root / 'first.feb', 'first.feb', log=logs[0]),
+                     Case(root / 'shared.feb', 'shared.feb', log=logs[1])]
+            settings = SimpleNamespace(cases=cases, statistics=rules, config_dir=root)
+            with (self.subTest(name=name), patch('febiotest.test.start_case') as start,
+                  patch('febiotest.test.write_test_results') as write, redirect_stdout(StringIO()),
+                  self.assertRaises(FEBioTestError) as error):
+                run_all_cases(settings, root / 'results.json', None, 2)
+            self.assertIn('first.feb', str(error.exception))
+            self.assertIn('shared.feb', str(error.exception))
+            self.assertIn(str(expected_path), str(error.exception))
+            start.assert_not_called()
+            write.assert_not_called()
+
+    def test_serial_cases_can_share_the_same_log(self):
+        shared = Path('shared.log')
+        cases = [Case(Path(name), name, log=shared) for name in ('a.feb', 'b.feb')]
+        settings = SimpleNamespace(cases=cases, statistics=[])
+        with (patch('febiotest.test.start_case', return_value=(SimpleNamespace(poll=lambda: 0), 0)),
+              patch('febiotest.test.write_test_results'), redirect_stdout(StringIO())):
+            failed, results = run_all_cases(settings, Path('results.json'), None, 1)
+        self.assertFalse(failed)
+        self.assertEqual([case for case, _ in results], cases)
+
+    def test_invalid_scheduler_limits_are_rejected(self):
+        settings = SimpleNamespace(cases=[Case(Path('a.feb'), 'a.feb')], statistics=[])
+        for limit in (0, -1, 1.5, True):
+            with self.subTest(limit=limit), redirect_stdout(StringIO()), self.assertRaisesRegex(ValueError, 'positive integer'):
+                run_all_cases(settings, Path('results.json'), None, limit)
+
+    def test_runtime_for_each_observed_exit_is_captured_before_collection(self):
+        cases = [Case(Path(f'{name}.feb'), f'{name}.feb') for name in ('a', 'b')]
+        settings = SimpleNamespace(cases=cases, statistics=[])
+        elapsed_by_case = {}
+        now = 10
+
+        def start(settings, case):
+            return SimpleNamespace(poll=Mock(side_effect=[None, 0])), now
+
+        def sleep(seconds):
+            nonlocal now
+            now += 3
+
+        def collect(settings, case, code, elapsed, previous):
+            nonlocal now
+            now += 10
+            elapsed_by_case[case.identifier] = elapsed
+            return {'febio_exit_code': code}, True
+
+        with (patch('febiotest.test.start_case', side_effect=start),
+              patch('febiotest.test.time.monotonic', side_effect=lambda: now),
+              patch('febiotest.test.time.sleep', side_effect=sleep),
+              patch('febiotest.test._collect_results', side_effect=collect),
+              patch('febiotest.test.write_test_results'), redirect_stdout(StringIO())):
+            run_all_cases(settings, Path('results.json'), None, 2)
+        self.assertEqual(elapsed_by_case, {'a.feb': 3, 'b.feb': 3})
+
+    def test_cleanup_attempts_all_processes_and_preserves_original_error(self):
+        cases = [Case(Path(f'{name}.feb'), f'{name}.feb') for name in ('a', 'b', 'c')]
+        settings = SimpleNamespace(cases=cases, statistics=[])
+        first = Mock()
+        first.kill.side_effect = OSError('kill failed')
+        second = Mock()
+        errors = StringIO()
+        with (patch('febiotest.test._snapshot_files', side_effect=[{}, {}, ValueError('original failure')]),
+              patch('febiotest.test.start_case', side_effect=[(first, 0), (second, 0)]),
+              redirect_stdout(StringIO()), redirect_stderr(errors),
+              self.assertRaisesRegex(ValueError, 'original failure')):
+            run_all_cases(settings, Path('results.json'), None, 3)
+        first.kill.assert_called_once()
+        second.kill.assert_called_once()
+        second.wait.assert_called_once()
+        self.assertIn('kill failed', errors.getvalue())
+
+    def test_default_runs_one_case_at_a_time(self):
+        cases = [Case(Path(f'{name}.feb'), f'{name}.feb') for name in ('a', 'b')]
+        settings = SimpleNamespace(cases=cases, statistics=[])
+        events = []
+
+        def start(settings, case):
+            events.append(('start', case.identifier))
+            return SimpleNamespace(poll=lambda: 0), 0
+
+        def collect(settings, case, code, elapsed, previous):
+            events.append(('collect', case.identifier))
+            return {'febio_exit_code': code}, True
+
+        with patch('febiotest.test._snapshot_files', return_value={}), patch('febiotest.test.start_case', side_effect=start), patch('febiotest.test._collect_results', side_effect=collect), patch('febiotest.test.write_test_results'), redirect_stdout(StringIO()):
+            failed, results = run_all_cases(settings, Path('results.json'), None)
+        self.assertFalse(failed)
+        self.assertEqual(events, [('start', 'a.feb'), ('collect', 'a.feb'),
+                                  ('start', 'b.feb'), ('collect', 'b.feb')])
+        self.assertEqual([case for case, _ in results], cases)
+
+    def test_parallel_failures_do_not_stop_queue(self):
+        cases = [Case(Path(f'{name}.feb'), f'{name}.feb') for name in ('launch', 'exit', 'collection', 'ok')]
+        settings = SimpleNamespace(cases=cases, statistics=[])
+
+        class Process:
+            def __init__(self, code):
+                self.code = code
+            def poll(self):
+                return self.code
+
+        def start(settings, case):
+            if case.path.stem == 'launch':
+                raise OSError('launch failed')
+            return Process(2 if case.path.stem == 'exit' else 0), 0
+
+        def collect(settings, case, code, elapsed, previous):
+            return {'febio_exit_code': code}, case.path.stem != 'collection'
+
+        with patch('febiotest.test._snapshot_files', return_value={}), patch('febiotest.test.start_case', side_effect=start), patch('febiotest.test._collect_results', side_effect=collect), patch('febiotest.test.write_test_results'), redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            failed, results = run_all_cases(settings, Path('results.json'), None, 2)
+        self.assertEqual(failed, {case.path for case in cases[:3]})
+        self.assertEqual([case for case, _ in results], cases)
+        self.assertEqual(results[0][1]['launch_error'], 'launch failed')
+
+    def test_parallel_refills_before_collection_and_obeys_limit(self):
+        cases = [Case(Path(f'{name}.feb'), f'{name}.feb') for name in ('a', 'b', 'c')]
+        settings = SimpleNamespace(cases=cases, statistics=[])
+        active = set()
+        started = []
+        collected = []
+        started_before_first_collection = []
+        saved = []
+        class Process:
+            def __init__(self, name):
+                self.name = name
+            def poll(self):
+                if self.name == 'a' and 'c' not in collected:
+                    return None
+                active.discard(self.name)
+                return 0
+
+        def start(settings, case):
+            name = case.path.stem
+            active.add(name)
+            self.assertLessEqual(len(active), 2)
+            started.append(name)
+            return Process(name), 0
+
+        def collect(settings, case, code, elapsed, previous):
+            self.assertNotIn(case.path.stem, active)
+            if not collected:
+                started_before_first_collection.extend(started)
+            collected.append(case.path.stem)
+            return {'febio_exit_code': code}, True
+
+        with patch('febiotest.test._snapshot_files', return_value={}), patch('febiotest.test.start_case', side_effect=start), patch('febiotest.test._collect_results', side_effect=collect), patch('febiotest.test.write_test_results', side_effect=lambda settings, results, path, overwrite: saved.append(list(results))), redirect_stdout(StringIO()):
+            failed, results = run_all_cases(settings, Path('results.json'), None, 2)
+        self.assertFalse(failed)
+        self.assertEqual(started, ['a', 'b', 'c'])
+        self.assertEqual(started_before_first_collection, ['a', 'b', 'c'])
+        self.assertEqual(collected, ['b', 'c', 'a'])
+        self.assertEqual([case for case, _ in results], cases)
+        self.assertEqual([len(snapshot) for snapshot in saved], [1, 2, 3])
+
     def test_case_failures_and_incremental_results(self):
         cases = [Case(Path(f'{name}.feb'), f'{name}.feb') for name in ('exit', 'collection', 'launch', 'success')]
         settings = SimpleNamespace(cases=cases, statistics=[])
-        outcomes = [(2, 1), (0, 1), OSError('launch failed'), (0, 1)]
+        outcomes = [(SimpleNamespace(poll=lambda: 2), 0), (SimpleNamespace(poll=lambda: 0), 0), OSError('launch failed'), (SimpleNamespace(poll=lambda: 0), 0)]
         collected = [({'febio_exit_code': 2}, True), ({'febio_exit_code': 0, 'collection_error': 'missing'}, False), ({'febio_exit_code': 0}, True)]
         saved = []
-        with patch('febiotest.test._snapshot_files', return_value={}), patch('febiotest.test.run_case', side_effect=outcomes), patch('febiotest.test._collect_results', side_effect=collected), patch('febiotest.test.write_test_results', side_effect=lambda settings, results, path, overwrite: saved.append(list(results))) as write, redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+        with patch('febiotest.test._snapshot_files', return_value={}), patch('febiotest.test.start_case', side_effect=outcomes), patch('febiotest.test._collect_results', side_effect=collected), patch('febiotest.test.write_test_results', side_effect=lambda settings, results, path, overwrite: saved.append(list(results))) as write, redirect_stdout(StringIO()), redirect_stderr(StringIO()):
             failed, results = run_all_cases(settings, Path('results.json'), None)
         self.assertEqual(failed, {case.path for case in cases[:3]})
         self.assertEqual(results[2][1]['launch_error'], 'launch failed')

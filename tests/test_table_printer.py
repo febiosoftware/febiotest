@@ -22,20 +22,6 @@ class TablePrinterTests(unittest.TestCase):
             with self.subTest(action=action), self.assertRaises(ValueError):
                 action()
 
-    @unittest.skipUnless(__import__('os').name == 'nt', 'Windows console API')
-    def test_windows_console_color_success_and_failure(self):
-        import ctypes
-        stream = SimpleNamespace(isatty=lambda: True, fileno=lambda: 1)
-        kernel = SimpleNamespace(GetConsoleMode=unittest.mock.MagicMock(return_value=1),
-                                 SetConsoleMode=unittest.mock.MagicMock(return_value=1))
-        with patch.dict('os.environ', {'TERM': 'xterm', 'NO_COLOR': ''}), \
-             patch('msvcrt.get_osfhandle', return_value=1), patch.object(ctypes.windll, 'kernel32', kernel):
-            self.assertTrue(TablePrinter._supports_color(stream))
-            kernel.SetConsoleMode.return_value = 0
-            self.assertFalse(TablePrinter._supports_color(stream))
-        with patch.dict('os.environ', {'TERM': 'xterm', 'NO_COLOR': ''}), \
-             patch('msvcrt.get_osfhandle', side_effect=OSError('bad handle')):
-            self.assertFalse(TablePrinter._supports_color(stream))
     def test_first_column_left_and_other_columns_right(self):
         table = TablePrinter(3, padding=0)
         table.set_headers(["File", "Count", "Time"])

@@ -1,22 +1,29 @@
 import sys
 import time
 from pathlib import Path
+from subprocess import TimeoutExpired
 from .baseline import compare_case, compare_results, load_gold_standard
-from .run import run_case
+from .errors import FEBioTestError
+from .run import start_case
 from .output import write_test_results
 from .TablePrinter import TablePrinter
-from .statistics import _collect_results, _snapshot_files
+from .statistics import _collect_results, _snapshot_files, _source_path
+
+COMPARISON_REPORT = "comparison_report.txt"
 
 
-def run_test_suite(settings):
+def run_test_suite(settings, parallel=None):
     """Run the test suite and report elapsed time."""
     start = time.monotonic()
     try:
-        baseline = None if settings.record else load_gold_standard(settings.gold_standard, settings.config_dir)
         results_path = Path.cwd() / "test_results.json"
-        if results_path.resolve() == settings.gold_standard.resolve():
+        gold_path = settings.gold_standard.resolve()
+        if results_path.resolve() == gold_path:
             raise ValueError("Results file and gold standard must have different paths")
-        failed_cases, cases_results = run_all_cases(settings, results_path, baseline)
+        if results_path.with_name(COMPARISON_REPORT).resolve() == gold_path:
+            raise FEBioTestError("Comparison report and gold standard must have different paths")
+        baseline = None if settings.record else load_gold_standard(settings.gold_standard, settings.config_dir)
+        failed_cases, cases_results = run_all_cases(settings, results_path, baseline, parallel)
         return finalize_results(settings, failed_cases, cases_results, baseline, results_path)
     finally:
         elapsed = time.monotonic() - start
@@ -66,12 +73,8 @@ def _format_table_row(rules, case, results, baseline=None):
 
     return row
 
-def run_all_cases(settings, results_path, baseline) -> tuple[set, list]:
+def run_all_cases(settings, results_path, baseline, parallel=None) -> tuple[set, list]:
     """Run all test cases and collect their results."""
-
-    # Prepare to collect results for each test case.
-    cases_results = []
-    failed_cases = set()
 
     # create the table printer for displaying results
     table_printer = TablePrinter(num_columns=len(settings.statistics) + 1)  # +1 for file column
@@ -87,32 +90,107 @@ def run_all_cases(settings, results_path, baseline) -> tuple[set, list]:
     # Print and flush the heading before the first FEBio process starts.
     table_printer.print_headers()
 
-    # Iterate over each test case and run it, collecting results.
-    for case in settings.cases:
-        try:
-            previous_files = _snapshot_files(settings, case)
-            returncode, elapsed = run_case(settings, case)
-            results, collected = _collect_results(settings, case, returncode, elapsed, previous_files)
-            if returncode != 0:
-                print(f"FEBio exited with status {returncode}: {case.identifier}", file=sys.stderr)
-            if returncode != 0 or not collected:
-                failed_cases.add(case.path)
-        except OSError as error:
-            # A launch error has no exit code and must not process an old log.
-            print(f"Unable to run {case.identifier}: {error}", file=sys.stderr)
-            results = {"febio_exit_code": None, "launch_error": str(error)}
-            failed_cases.add(case.path)
-        cases_results.append((case, results))
+    return _run_parallel(settings, results_path, baseline, table_printer,
+                         1 if parallel is None else parallel)
 
-        # Save before displaying the row, so displayed results are also on disk.
-        write_test_results(settings, cases_results, results_path, overwrite=True)
 
-        # Print the results for the current test case immediately after it finishes.
-        row = _format_table_row(settings.statistics, case, results, baseline)
-        colors = _table_colors(settings.statistics, case, results, baseline)
-        table_printer.print_row(row, colors)
+def _validate_case_outputs(settings, results_path, parallel):
+    """Protect runner files and reject shared outputs when cases can overlap."""
+    reserved = {
+        results_path.resolve(): "results file",
+        results_path.with_name(COMPARISON_REPORT).resolve(): "comparison report",
+    }
+    gold_standard = getattr(settings, "gold_standard", None)
+    if gold_standard is not None:
+        reserved[gold_standard.resolve()] = "gold standard"
+    owners = {}
+    for index, case in enumerate(settings.cases):
+        paths = [_source_path(settings, case, rule) for rule in settings.statistics
+                 if rule.get("rule") in ("file_size", "file_pattern")]
+        if case.log is not None:
+            paths.append(case.log.resolve())
+        for path in paths:
+            if path in reserved:
+                raise FEBioTestError(
+                    f"Case {case.identifier!r} uses the runner's {reserved[path]} as output: {path}"
+                )
+            if not parallel:
+                continue
+            owner_index, owner = owners.setdefault(path, (index, case))
+            if owner_index != index:
+                raise FEBioTestError(
+                    f"Parallel cases {owner.identifier!r} and {case.identifier!r} share an output path: "
+                    f"{path}. Use distinct paths or run one case at a time."
+                )
 
-    return failed_cases, cases_results
+
+def _run_parallel(settings, results_path, baseline, table_printer, limit):
+    """Run a bounded set of processes and publish each completed case."""
+    if type(limit) is not int or limit < 1:
+        raise ValueError("parallel process limit must be a positive integer")
+    _validate_case_outputs(settings, results_path, parallel=limit > 1)
+    pending = iter(enumerate(settings.cases))
+    active = {}
+    completed = {}
+    failed = set()
+
+    def publish(index, case, results, success):
+        if not success:
+            failed.add(case.path)
+        completed[index] = (case, results)
+        ordered = [completed[i] for i in sorted(completed)]
+        write_test_results(settings, ordered, results_path, overwrite=True)
+        table_printer.print_row(_format_table_row(settings.statistics, case, results, baseline),
+                                _table_colors(settings.statistics, case, results, baseline))
+
+    def fill_slots():
+        while len(active) < limit:
+            entry = next(pending, None)
+            if entry is None:
+                return
+            index, case = entry
+            try:
+                previous = _snapshot_files(settings, case)
+                process, start = start_case(settings, case)
+            except OSError as error:
+                print(f"Unable to run {case.identifier}: {error}", file=sys.stderr)
+                publish(index, case, {"febio_exit_code": None, "launch_error": str(error)}, False)
+                continue
+            active[index] = (case, process, start, previous)
+
+    try:
+        fill_slots()
+        while active:
+            finished = []
+            # Timestamp all observed exits before collecting any results.
+            for index, (case, process, start, previous) in list(active.items()):
+                returncode = process.poll()
+                if returncode is not None:
+                    finished.append((index, case, previous, returncode, time.monotonic() - start))
+                    del active[index]
+            if not finished:
+                time.sleep(0.05)
+                continue
+
+            if limit > 1:
+                fill_slots()
+
+            for index, case, previous, returncode, elapsed in finished:
+                results, collected = _collect_results(settings, case, returncode, elapsed, previous)
+                if returncode != 0:
+                    print(f"FEBio exited with status {returncode}: {case.identifier}", file=sys.stderr)
+                publish(index, case, results, returncode == 0 and collected)
+            if limit == 1:
+                # Serial cases can reuse outputs, so collect before starting the next case.
+                fill_slots()
+    finally:
+        for case, process, _, _ in active.values():
+            try:
+                process.kill()
+                process.wait(timeout=1)
+            except (OSError, TimeoutExpired) as error:
+                print(f"Unable to clean up {case.identifier}: {error}", file=sys.stderr)
+    return failed, [completed[i] for i in sorted(completed)]
 
 
 def finalize_results(settings, failed_cases, cases_results, baseline, results_path):
@@ -154,7 +232,7 @@ def finalize_results(settings, failed_cases, cases_results, baseline, results_pa
 
         # write comparison report to file
         failed = bool(failed_cases) or any(failing for failing, _ in differences)
-        report_path = results_path.parent / "comparison_report.txt"
+        report_path = results_path.with_name(COMPARISON_REPORT)
         report_path.write_text("\n".join(report or ["No failure-criterion differences."]) + "\n", encoding="utf-8")
         print(f"Comparison report written to: {report_path}")
 

@@ -12,11 +12,14 @@ def _build_parser():
     parser.add_argument("--filter", help="select filenames matching this regular expression")
     parser.add_argument("--category", help="select cases that match a specific category")
     parser.add_argument("--overwrite", action="store_true", help="replace an existing gold standard (requires --record)")
+    parser.add_argument("--parallel", type=int, metavar="N", help="run up to N FEBio processes concurrently")
     return parser
 
 def _validate_args(args):
     """Validate the command-line arguments for febiotest."""
 
+    if args.parallel is not None and args.parallel < 1:
+        raise FEBioTestError("--parallel requires a positive process count")
     if args.overwrite and not args.record:
         raise FEBioTestError("--overwrite requires --record")
     if args.record and args.filter is not None:

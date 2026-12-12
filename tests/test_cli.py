@@ -6,6 +6,19 @@ from febiotest.cl import _build_parser, _validate_args
 from febiotest.errors import FEBioTestError
 
 class CommandLineTests(unittest.TestCase):
+    def test_parallel_count(self):
+        parser = _build_parser()
+        self.assertIsNone(parser.parse_args(["suite.toml"]).parallel)
+        args = parser.parse_args(["suite.toml", "--parallel", "3"])
+        _validate_args(args)
+        self.assertEqual(args.parallel, 3)
+        for value in ("0", "-1"):
+            with self.subTest(value=value), self.assertRaisesRegex(FEBioTestError, "positive"):
+                _validate_args(parser.parse_args(["suite.toml", "--parallel", value]))
+        for arguments in (["--parallel"], ["--parallel", "abc"]):
+            with self.subTest(arguments=arguments), redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                parser.parse_args(["suite.toml", *arguments])
+
     def test_overwrite_requires_record(self):
         args = _build_parser().parse_args(["suite.toml", "--overwrite"])
 

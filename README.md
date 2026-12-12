@@ -60,12 +60,26 @@ Options:
   expression. It can be combined with `--category`.
 - `--record` records a gold standard; `--overwrite` permits replacing one.
   Neither filter can be used with `--record`, and `--overwrite` requires it.
+- `--parallel N` runs up to N FEBio processes at once (N must be a positive
+  integer). Without this option, cases run one at a time.
+
+For example, `python -m febiotest suite.toml --parallel 4` runs up to four
+cases concurrently. FEBio processes may themselves use multiple threads, so
+consider the combined CPU and memory demands when choosing N. The
+`OMP_NUM_THREADS` environment setting described below can limit OpenMP threads
+per FEBio process.
 
 The runner writes `test_results.json` in the current working directory as
 cases finish, replacing any existing file. Comparison runs also replace
 `comparison_report.txt` there. The results file and gold standard must be
 different paths. The process returns a nonzero status for a failed case,
 failure-policy collection error, or failing comparison difference.
+
+Press Ctrl+C during a run to stop the suite. The runner attempts to stop
+active processes it launched directly, and results already saved remain in
+`test_results.json`. If the configured executable is a wrapper script or
+launcher, any FEBio jobs it started may keep running and need to be stopped
+separately.
 
 ## Configuration
 
@@ -141,8 +155,8 @@ control.ops`, with resolved paths and any configured `args`. Omit `options`
 for a task that does not need a file. An options file requires a configured
 task. When one is supplied, statistics use its path with a `.log` extension
 (for example, `control.log`); otherwise they use the input path with `.log`.
-Cases currently run sequentially; use unique options files for task cases to
-avoid shared output filenames.
+Use unique options files for task cases to avoid shared output filenames,
+especially when cases run concurrently.
 
 ### Statistics
 
@@ -152,7 +166,7 @@ Each `[[statistics]]` entry has a `name` and `rule`. Supported rules are:
 | --- | --- |
 | `file_size` | Size in bytes of the file specified by `source`. |
 | `file_pattern` | A numeric value captured from the text file specified by `source`. Requires `pattern` and `type`. |
-| `process_runtime` | FEBio process elapsed time in seconds, rounded to two decimal places. |
+| `process_runtime` | Seconds from launch until the runner observes exit, rounded to two decimal places. |
 
 For other output files, `file_size` and `file_pattern` take an explicit `source`
 path. The path can contain `{input.stem}` for the input filename without its
@@ -185,8 +199,15 @@ absolute paths are also supported. For example, an input named `models/a.feb`
 uses `results/a.csv` relative to the configuration directory. An explicit path
 or a substituted stem does not automatically include the original file's directory;
 include that directory in `source` when needed. An explicit path
-without a placeholder refers to the same file for every case. Cases run
-sequentially, but shared output paths would conflict in a future parallel run.
+without a placeholder refers to the same file for every case. Parallel cases
+must use independent output paths. Before launching concurrent cases, the runner
+rejects paths shared by their configured statistic sources or derived log files.
+Serial and parallel runs both reject case outputs that use a runner report or
+the gold standard path. Check any additional outputs created by the models
+and tasks for conflicts.
+
+The runner polls for process exit, so runtime includes any delay before the
+next check.
 
 `fail_on_difference` defaults to `true`. Set it to `false` for a statistic
 whose differences should be displayed without failing the comparison; those

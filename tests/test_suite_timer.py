@@ -21,7 +21,7 @@ class SuiteTimerTests(unittest.TestCase):
             status = run_test_suite(self.settings)
         self.assertEqual(status, 1)
         results_path = Path.cwd() / "test_results.json"
-        run.assert_called_once_with(self.settings, results_path, None)
+        run.assert_called_once_with(self.settings, results_path, None, None)
         finalize.assert_called_once_with(self.settings, set(), [], None, results_path)
         self.assertEqual(output.getvalue(), "Test suite complete in 2.35 seconds\n")
 
@@ -31,7 +31,7 @@ class SuiteTimerTests(unittest.TestCase):
         output = StringIO()
         with redirect_stdout(output), self.assertRaisesRegex(ValueError, "failure"):
             run_test_suite(self.settings)
-        run.assert_called_once_with(self.settings, Path.cwd() / "test_results.json", None)
+        run.assert_called_once_with(self.settings, Path.cwd() / "test_results.json", None, None)
         self.assertEqual(output.getvalue(), "Test suite complete in 1.00 seconds\n")
 
     @patch("febiotest.test.run_all_cases")
@@ -50,5 +50,5 @@ class SuiteTimerTests(unittest.TestCase):
         with redirect_stdout(StringIO()):
             self.assertEqual(run_test_suite(self.settings), 0)
         load.assert_called_once_with(self.settings.gold_standard, self.settings.config_dir)
-        run.assert_called_once_with(self.settings, Path.cwd() / "test_results.json", load.return_value)
+        run.assert_called_once_with(self.settings, Path.cwd() / "test_results.json", load.return_value, None)
         finalize.assert_called_once_with(self.settings, set(), [], load.return_value, Path.cwd() / "test_results.json")
