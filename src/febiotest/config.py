@@ -155,14 +155,11 @@ def load_config(args):
         if not cases:
             raise FEBioTestError(f"No cases match filter {args.filter!r}")
         
-    # Extract and validate the gold standard path.
-    gold_path = config["gold_standard"]["path"]
-    if not isinstance(gold_path, str) or not gold_path.strip():
-        raise FEBioTestError("gold_standard.path must be a nonempty path")
-    gold_standard = (config_path.parent / gold_path).resolve()
-    print(f"Using gold standard: {gold_standard}")
-
-    # If recording a new gold standard, ensure it does not already exist unless overwrite is specified.
+    # Command-line paths are relative to the caller's working directory.
+    gold_standard = args.record or args.baseline
+    if gold_standard is not None:
+        gold_standard = gold_standard.resolve()
+        print(f"Using gold standard: {gold_standard}")
     if args.record and gold_standard.exists() and not args.overwrite:
         raise FEBioTestError(f"Gold standard already exists: {gold_standard}; use --overwrite to replace it")
 
@@ -170,4 +167,4 @@ def load_config(args):
     arguments = config["febio"].get("args", [])
     return Settings(executable, arguments, task, cases, config["statistics"],
                     args.record, gold_standard, args.overwrite, config_path.parent, filename_filter, args.category, config_path,
-                    {name: str(value) for name, value in config.get("environment", {}).items()})
+                    {name: str(value) for name, value in config.get("environment", {}).items()}, args.output)

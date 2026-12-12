@@ -77,7 +77,7 @@ class AdditionalBaselineTests(unittest.TestCase):
     def test_baseline_missing_cases_keys_and_filters(self):
         a, b = Case(Path('a.feb'), 'a.feb'), Case(Path('b.feb'), 'b.feb')
         baseline = {a.path: {'input': 'a.feb', 'category': 'one', 'results': {'old': 1}}, b.path: {'input': 'b.feb', 'category': 'two', 'results': {}}}
-        settings = SimpleNamespace(statistics=[], filename_filter=None, category_filter=None)
+        settings = SimpleNamespace(statistics=[{'name': 'old'}, {'name': 'new'}], filename_filter=None, category_filter=None)
         differences = compare_results(settings, [(a, {'new': 2})], baseline)
         self.assertEqual(len(differences), 3)
         self.assertTrue(any('missing from gold standard' in message for _, message in differences))

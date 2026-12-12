@@ -46,14 +46,35 @@ class SuiteTimerTests(unittest.TestCase):
                 run_test_suite(self.settings)
         run.assert_not_called()
 
+    @patch("febiotest.test.load_gold_standard")
+    @patch("febiotest.test.run_all_cases", return_value=(set(), []))
+    @patch("febiotest.test.finalize_results", return_value=0)
+    def test_no_baseline_and_custom_output(self, finalize, run, load, journal, unlink):
+        self.settings.record = False
+        self.settings.gold_standard = None
+        self.settings.output = Path("custom.json")
+        with redirect_stdout(StringIO()):
+            self.assertEqual(run_test_suite(self.settings), 0)
+        load.assert_not_called()
+        run.assert_called_once_with(self.settings, Path.cwd() / "custom.json", None, None, journal.return_value)
+
+    @patch("febiotest.test.run_all_cases")
+    def test_custom_output_cannot_overwrite_inputs(self, run, journal, unlink):
+        for path in (self.settings.gold_standard, self.settings.config_path, Path.cwd() / "suite.recovery.jsonl"):
+            self.settings.output = path
+            with self.subTest(path=path), redirect_stdout(StringIO()), self.assertRaises(FEBioTestError):
+                run_test_suite(self.settings)
+        run.assert_not_called()
+
     @patch("febiotest.test.load_gold_standard", return_value={"baseline": "data"})
     @patch("febiotest.test.run_all_cases", return_value=(set(), []))
     @patch("febiotest.test.finalize_results", return_value=0)
     def test_baseline_is_loaded_before_cases(self, finalize, run, load, journal, unlink):
         self.settings.record = False
         self.settings.config_dir = Path.cwd()
+        self.settings.statistics = []
         with redirect_stdout(StringIO()):
             self.assertEqual(run_test_suite(self.settings), 0)
-        load.assert_called_once_with(self.settings.gold_standard, self.settings.config_dir)
+        load.assert_called_once_with(self.settings.gold_standard, self.settings.config_dir, self.settings.statistics)
         run.assert_called_once_with(self.settings, Path.cwd() / "suite.results.json", load.return_value, None, journal.return_value)
         finalize.assert_called_once_with(self.settings, set(), [], load.return_value, Path.cwd() / "suite.results.json")

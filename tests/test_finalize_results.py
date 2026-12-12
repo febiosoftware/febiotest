@@ -10,6 +10,13 @@ from febiotest.test import finalize_results
 
 
 class FinalizeResultsTests(unittest.TestCase):
+    def test_no_baseline_does_not_write_comparison(self):
+        settings = SimpleNamespace(record=False)
+        with patch('febiotest.test.write_comparison_report') as report, redirect_stdout(StringIO()):
+            self.assertEqual(finalize_results(settings, set(), [], None, Path('results.json')), 0)
+            self.assertEqual(finalize_results(settings, {Path('failed.feb')}, [], None, Path('results.json')), 1)
+        report.assert_not_called()
+
     @patch("febiotest.test.write_test_results")
     def test_failed_or_incomplete_record_is_not_written(self, write):
         settings = SimpleNamespace(record=True, gold_standard=Path("baseline.json"), overwrite=True)
@@ -22,7 +29,7 @@ class FinalizeResultsTests(unittest.TestCase):
     def test_comparison_report_and_status(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "suite.results.json"
-            settings = SimpleNamespace(record=False, statistics=[], filename_filter=None, category_filter=None)
+            settings = SimpleNamespace(record=False, statistics=[{"name": "value"}], filename_filter=None, category_filter=None)
             case = SimpleNamespace(path=Path(directory) / "model.feb", identifier="model.feb")
             baseline = {case.path: {"results": {"value": 1}}}
             with redirect_stdout(StringIO()):
@@ -35,7 +42,7 @@ class FinalizeResultsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             cases = [SimpleNamespace(path=root / f"{name}.feb", identifier=name) for name in ("pass", "diff", "error")]
-            settings = SimpleNamespace(record=False, statistics=[{"name": "warning", "fail_on_difference": False}],
+            settings = SimpleNamespace(record=False, statistics=[{"name": "value"}, {"name": "warning", "fail_on_difference": False}],
                                        filename_filter=None, category_filter=None)
             baseline = {case.path: {"results": {"value": 1, "warning": 1}} for case in cases}
             results = [(cases[0], {"value": 1, "warning": 2}),

@@ -1,7 +1,7 @@
 """Recreate a comparison report from saved result files."""
 from types import SimpleNamespace
 
-from .baseline import compare_results, load_results
+from .baseline import compare_results, load_results, validate_statistic_coverage
 from .errors import FEBioTestError
 from .test import _comparison_path, write_comparison_report
 
@@ -13,7 +13,8 @@ def compare_saved_results(results_path, baseline_path):
             if report_path.resolve() == source.resolve() or (report_path.exists() and source.exists() and report_path.samefile(source)):
                 raise FEBioTestError(f"Comparison report would overwrite an input file: {source}")
         rules, entries = load_results(results_path)
-        _, baseline = load_results(baseline_path)
+        baseline_rules, baseline = load_results(baseline_path)
+        validate_statistic_coverage(rules, baseline_rules)
         settings = SimpleNamespace(statistics=rules, filename_filter=None, category_filter=None)
         cases = [(SimpleNamespace(path=identifier, identifier=identifier), entry["results"])
                  for identifier, entry in entries.items()]

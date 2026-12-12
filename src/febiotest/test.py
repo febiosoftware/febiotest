@@ -34,16 +34,21 @@ def run_test_suite(settings, parallel=None, recover=False):
     """Run the test suite and report elapsed time."""
     start = time.monotonic()
     try:
-        results_path = Path.cwd() / f"{settings.config_path.stem}.results.json"
-        gold_path = settings.gold_standard.resolve()
-        if results_path.resolve() == gold_path:
-            raise ValueError("Results file and gold standard must have different paths")
-        if _comparison_path(results_path).resolve() == gold_path:
-            raise FEBioTestError("Comparison report and gold standard must have different paths")
+        results_path = (getattr(settings, "output", None) or Path.cwd() / f"{settings.config_path.stem}.results.json").resolve()
         recovery_path = Path.cwd() / f"{settings.config_path.stem}.recovery.jsonl"
-        if recovery_path.resolve() == gold_path:
-            raise FEBioTestError("Recovery file and gold standard must have different paths")
-        baseline = None if settings.record else load_gold_standard(settings.gold_standard, settings.config_dir)
+        if results_path == settings.config_path.resolve():
+            raise FEBioTestError("Results file and configuration must have different paths")
+        gold_path = settings.gold_standard.resolve() if settings.gold_standard is not None else None
+        if gold_path is not None:
+            if results_path == gold_path:
+                raise FEBioTestError("Results file and gold standard must have different paths")
+            if _comparison_path(results_path).resolve() == gold_path:
+                raise FEBioTestError("Comparison report and gold standard must have different paths")
+            if recovery_path.resolve() == gold_path:
+                raise FEBioTestError("Recovery file and gold standard must have different paths")
+        if results_path == recovery_path.resolve() or _comparison_path(results_path).resolve() == recovery_path.resolve():
+            raise FEBioTestError("Results and comparison paths must differ from the recovery file")
+        baseline = load_gold_standard(gold_path, settings.config_dir, settings.statistics) if gold_path is not None and not settings.record else None
         journal = RecoveryJournal(recovery_path, settings, recover)
         try:
             failed_cases, cases_results = run_all_cases(settings, results_path, baseline, parallel, journal)
@@ -143,7 +148,7 @@ def _validate_case_outputs(settings, results_path, parallel):
     reserved = {
         results_path.resolve(): "results file",
         _comparison_path(results_path).resolve(): "comparison report",
-        results_path.with_name(results_path.name.removesuffix(".results.json") + ".recovery.jsonl").resolve(): "recovery file",
+        (Path.cwd() / f"{getattr(settings, 'config_path', results_path).stem}.recovery.jsonl").resolve(): "recovery file",
     }
     gold_standard = getattr(settings, "gold_standard", None)
     if gold_standard is not None:
@@ -270,6 +275,8 @@ def finalize_results(settings, failed_cases, cases_results, baseline, results_pa
         write_test_results(settings, cases_results, settings.gold_standard, settings.overwrite)
         print(f"Gold standard written to: {settings.gold_standard}")
         return 0
+    elif baseline is None:
+        return 1 if failed_cases else 0
     else:
         # collect the differences between the current results and the baseline
         differences = compare_results(settings, cases_results, baseline)

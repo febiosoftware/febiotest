@@ -6,6 +6,16 @@ from febiotest.cl import _build_parser, _validate_args
 from febiotest.errors import FEBioTestError
 
 class CommandLineTests(unittest.TestCase):
+    def test_run_paths_and_exclusive_reference_options(self):
+        parser = _build_parser()
+        args = parser.parse_args(['run', 'suite.toml', '--baseline', 'gold.json', '--output', 'custom.json'])
+        self.assertEqual(args.baseline, Path('gold.json'))
+        self.assertEqual(args.output, Path('custom.json'))
+        self.assertIsNone(args.record)
+        for options in (['--record'], ['--baseline', 'a.json', '--record', 'b.json']):
+            with self.subTest(options=options), redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                parser.parse_args(['run', 'suite.toml', *options])
+
     def test_recover_option(self):
         self.assertTrue(_build_parser().parse_args(['run', 'suite.toml', '--recover']).recover)
 
@@ -29,19 +39,19 @@ class CommandLineTests(unittest.TestCase):
             _validate_args(args)
 
     def test_record_cannot_be_combined_with_filter(self):
-        args = _build_parser().parse_args(["run", "suite.toml", "--record", "--filter", "chem"])
+        args = _build_parser().parse_args(["run", "suite.toml", "--record", "gold.json", "--filter", "chem"])
 
         with self.assertRaisesRegex(FEBioTestError, "--filter cannot be used with --record"):
             _validate_args(args)
 
     def test_record_cannot_be_combined_with_category(self):
-        args = _build_parser().parse_args(["run", "suite.toml", "--record", "--category", "chem"])
+        args = _build_parser().parse_args(["run", "suite.toml", "--record", "gold.json", "--category", "chem"])
 
         with self.assertRaisesRegex(FEBioTestError, "--category cannot be used with --record"):
             _validate_args(args)
 
     def test_record_allows_overwrite(self):
-        args = _build_parser().parse_args(["run", "suite.toml", "--record", "--overwrite"])
+        args = _build_parser().parse_args(["run", "suite.toml", "--record", "gold.json", "--overwrite"])
 
         _validate_args(args)
         self.assertTrue(args.record)

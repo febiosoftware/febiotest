@@ -1,7 +1,7 @@
 """Render saved results without running FEBio."""
 from pathlib import Path
 
-from .baseline import load_results
+from .baseline import load_results, validate_statistic_coverage
 from .errors import FEBioTestError
 from .test import _format_table_row, _table_colors, make_table_printer
 from .types import Case
@@ -11,7 +11,10 @@ def print_results(results_path, baseline_path=None):
     """Print the saved cases and, optionally, their baseline differences."""
     try:
         rules, entries = load_results(results_path)
-        baseline_entries = load_results(baseline_path)[1] if baseline_path is not None else None
+        baseline_entries = None
+        if baseline_path is not None:
+            baseline_rules, baseline_entries = load_results(baseline_path)
+            validate_statistic_coverage(rules, baseline_rules)
     except (FEBioTestError, ValueError) as error:
         raise FEBioTestError(f"Unable to read results: {error}") from error
 

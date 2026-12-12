@@ -42,7 +42,7 @@ python -m febiotest create suite.toml --febio "path/to/febio4"
 
 The output file must not already exist unless `--overwrite` is supplied. The default glob is `*.feb`; the
 optional glob replaces it. The command reports an error if no files match.
-Set the executable (or supply it with `--febio`) and add the gold standard and statistics to the draft before
+Set the executable (or supply it with `--febio`) and add statistics to the draft before
 running it, as described below. Input paths are relative to the output file.
 
 ## Running a suite
@@ -53,14 +53,14 @@ chosen working directory, replacing `path/to/suite.toml` with your
 configuration path:
 
 ```powershell
-python -m febiotest run path/to/suite.toml --record
-python -m febiotest run path/to/suite.toml
+python -m febiotest run path/to/suite.toml --record gold_standard.json
+python -m febiotest run path/to/suite.toml --baseline gold_standard.json
 ```
 
 The first command runs the full suite and records its gold standard. Review
 that file before using it as the reference for later runs. The second command
 compares current results against it. `--record` refuses to overwrite an existing
-gold standard; use `--record --overwrite` when intentionally replacing it.
+gold standard; use `--record gold_standard.json --overwrite` when intentionally replacing it.
 Recording is refused if a case fails or any configured statistic cannot be
 collected, even if that statistic is marked non-failing.
 
@@ -74,7 +74,9 @@ Options:
 - `--category NAME` selects a case category.
 - `--filter REGEX` selects cases whose input filename matches a Python regular
   expression. It can be combined with `--category`.
-- `--record` records a gold standard; `--overwrite` permits replacing one.
+- `--baseline PATH` compares results against a saved baseline.
+- `--output PATH` sets the results filename.
+- `--record PATH` records a gold standard; `--overwrite` permits replacing one.
   Neither filter can be used with `--record`, and `--overwrite` requires it.
 - `--parallel N` runs up to N FEBio processes at once (N must be a positive
   integer). Without this option, cases run one at a time.
@@ -87,10 +89,12 @@ consider the combined CPU and memory demands when choosing N. The
 per FEBio process.
 
 For `suite.toml`, the runner writes `suite.results.json` in the current working
-directory after all cases finish, replacing any existing file. Comparison runs
-also replace `suite.comparison.txt` there. The results file and gold standard must be
+directory after all cases finish, replacing any existing file. `--output PATH` changes that filename. A run without `--baseline` displays and saves results without comparing them. Comparison runs
+also replace `suite.comparison.txt` there (or a report named after the custom output). The results file and gold standard must be
 different paths. The process returns a nonzero status for a failed case,
 failure-policy collection error, or failing comparison difference.
+
+A baseline must contain every statistic named in the suite configuration or saved results being compared. Extra baseline statistics are allowed and ignored. This is checked before running the suite, printing a comparison, or writing a comparison report.
 
 Results and gold standards use format version 1. Their `statistics` array
 contains the complete configured statistic entries, including their rule-specific
@@ -162,9 +166,6 @@ your own executable and models:
 executable = "/path/to/febio4"
 args = ["-silent"] # optional; passed to every case
 
-[gold_standard]
-path = "gold_standard.json"
-
 [[cases]]
 category = "mechanics"
 files = [
@@ -185,7 +186,7 @@ rule = "process_runtime"
 fail_on_difference = false
 ```
 
-Input, options, and gold-standard paths are resolved relative to the TOML file.
+Input and options paths are resolved relative to the TOML file. Command-line baseline, record, and output paths are relative to the current working directory. Remove `[gold_standard]` from existing suite files and pass its path using `--baseline` or `--record`.
 `febio.executable` and entries in `febio.args` are passed as supplied; use
 absolute paths where needed. Each case must be a table with a nonempty `input`
 path. A category groups cases for selection, and duplicate resolved input paths
@@ -292,7 +293,7 @@ without a placeholder refers to the same file for every case. Parallel cases
 must use independent output paths. Before launching concurrent cases, the runner
 rejects paths shared by their configured statistic sources or derived log files.
 Serial and parallel runs both reject case outputs that use a runner report or
-the gold standard path. Check any additional outputs created by the models
+the baseline or recorded gold standard path. Check any additional outputs created by the models
 and tasks for conflicts.
 
 The runner polls for process exit, so runtime includes any delay before the

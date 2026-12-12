@@ -14,9 +14,6 @@ VALID_CONFIG = '''
 executable = "febio"
 args = ["-silent"]
 
-[gold_standard]
-path = "baseline.json"
-
 [[cases]]
 category = "mechanics"
 files = [{ input = "models/one.feb" }, { input = "models/two.feb" }]
@@ -53,7 +50,7 @@ class ConfigTests(unittest.TestCase):
 
     def load(self, **overrides):
         values = dict(config=self.config_path, filter=None, category=None,
-                      febio=None, record=False, overwrite=False)
+                      febio=None, record=None, baseline=None, output=None, overwrite=False)
         values.update(overrides)
         with redirect_stdout(StringIO()):
             return load_config(SimpleNamespace(**values))
@@ -64,7 +61,7 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(settings.arguments, ["-silent"])
         self.assertEqual(settings.environment, {})
         self.assertEqual(settings.config_dir, self.directory)
-        self.assertEqual(settings.gold_standard, self.directory / "baseline.json")
+        self.assertIsNone(settings.gold_standard)
         self.assertEqual(settings.cases[0].path, self.directory / "models" / "one.feb")
         self.assertEqual(settings.cases[0].identifier, "models/one.feb")
         self.assertEqual(len(settings.cases), 3)
@@ -91,7 +88,6 @@ class ConfigTests(unittest.TestCase):
     def test_invalid_task_gold_path_and_empty_category_selection(self):
         for config, message in [
             (VALID_CONFIG.replace('executable = "febio"', 'executable = "febio"\ntask = " "'), 'febio.task'),
-            (VALID_CONFIG.replace('path = "baseline.json"', 'path = ""'), 'gold_standard.path'),
         ]:
             self.config_path.write_text(config, encoding='utf-8')
             with self.subTest(message=message), self.assertRaisesRegex(FEBioTestError, message):
@@ -205,5 +201,5 @@ class ConfigTests(unittest.TestCase):
     def test_recording_existing_baseline_requires_overwrite(self):
         (self.directory / "baseline.json").write_text("{}", encoding="utf-8")
         with self.assertRaisesRegex(FEBioTestError, "Gold standard already exists"):
-            self.load(record=True)
-        self.assertTrue(self.load(record=True, overwrite=True).overwrite)
+            self.load(record=self.directory / "baseline.json")
+        self.assertTrue(self.load(record=self.directory / "baseline.json", overwrite=True).overwrite)

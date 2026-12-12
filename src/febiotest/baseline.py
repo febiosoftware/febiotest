@@ -3,9 +3,11 @@ import json
 from .errors import FEBioTestError
 
 
-def load_gold_standard(path, config_dir):
+def load_gold_standard(path, config_dir, required_statistics=None):
     """Read and validate the baseline, indexing cases by resolved input path."""
-    _, cases = load_results(path, config_dir)
+    statistics, cases = load_results(path, config_dir)
+    if required_statistics is not None:
+        validate_statistic_coverage(required_statistics, statistics)
     return cases
 
 
@@ -48,6 +50,14 @@ def load_results(path, config_dir=None):
     return statistics, cases
 
 
+def validate_statistic_coverage(statistics, baseline_statistics):
+    """Require the baseline to define every statistic in the current results."""
+    baseline_names = {rule["name"] for rule in baseline_statistics}
+    missing = [rule["name"] for rule in statistics if rule["name"] not in baseline_names]
+    if missing:
+        raise FEBioTestError("Baseline is missing statistics: " + ", ".join(repr(name) for name in missing))
+
+
 def hash_normalization_differs(rule, expected_case):
     """Check the saved baseline rule when comparing a file hash."""
     if rule.get("rule") != "file_hash" or "_statistics" not in expected_case:
@@ -68,7 +78,7 @@ def compare_case(settings, case, actual, baseline):
         return differences
     expected = expected_case["results"]
     # Diagnostic fields are reported separately, not treated as statistics.
-    keys = (expected.keys() | actual.keys()) - {"collection_error", "launch_error"}
+    keys = (expected.keys() | actual.keys()) & (rules.keys() | {"febio_exit_code"})
     for key in sorted(keys):
         failing = policies.get(key, True)
         if key not in expected:

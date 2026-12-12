@@ -28,3 +28,4 @@ class Settings:
     category_filter: str | None
     config_path: Path
     environment: dict[str, str] = field(default_factory=dict)
+    output: Path | None = None
