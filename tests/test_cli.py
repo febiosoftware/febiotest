@@ -66,3 +66,10 @@ class CommandLineTests(unittest.TestCase):
             with self.subTest(arguments=arguments), redirect_stderr(StringIO()), self.assertRaises(SystemExit) as error:
                 _build_parser().parse_args(arguments)
             self.assertEqual(error.exception.code, 2)
+
+    def test_compare_requires_baseline(self):
+        parser = _build_parser()
+        args = parser.parse_args(['compare', 'results.json', '--baseline', 'gold.json'])
+        _validate_args(args)
+        self.assertEqual(args.results, Path('results.json'))
+        self.assertEqual(args.baseline, Path('gold.json'))

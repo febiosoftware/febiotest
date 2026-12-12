@@ -99,6 +99,26 @@ This command prints only the table and does not create a comparison report.
 It succeeds even when values differ. Saved files do not contain runtime display
 formatting, so numbers are displayed as stored rather than rounded for the table.
 
+## Comparing saved results
+
+Recreate the failure-criterion comparison report without running FEBio:
+
+```powershell
+python -m febiotest compare suite.results.json --baseline gold_standard.json
+```
+
+The command writes `suite.comparison.txt` beside the results file, replacing
+an existing report. For another JSON filename such as `results.json`, it writes
+`results.comparison.txt`. Cases are matched by saved input identifier and
+statistics by name. The results file's `fail_on_difference` policies control
+which statistic differences appear in the report. Missing cases are reported;
+saved files do not record run filters, so a filtered result compared with a
+full baseline reports the omitted cases as missing.
+
+The command exits nonzero for a failing difference or a recorded execution or
+failure-policy collection failure. As with a live run, the report lists
+failure-criterion differences rather than execution diagnostics.
+
 During a run, completed cases are flushed to `suite.recovery.jsonl` in the
 working directory. After interruption, rerun the same command with `--recover`
 to reuse recorded cases. The file is removed after the final output is written.

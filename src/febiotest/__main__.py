@@ -4,6 +4,7 @@ from .cl import process_cl_args
 from .config import load_config
 from .test import run_test_suite
 from .render import print_results
+from .saved_comparison import compare_saved_results
 
 def main():
     """Main application entry point.
@@ -16,6 +17,8 @@ def main():
 
         if args.command == "print":
             return print_results(args.results, args.baseline)
+        if args.command == "compare":
+            return compare_saved_results(args.results, args.baseline)
 
         # Load settings and prepare the test environment.
         settings = load_config(args)

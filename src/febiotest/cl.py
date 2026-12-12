@@ -19,6 +19,9 @@ def _build_parser():
     render = commands.add_parser("print", help="print saved results as a table")
     render.add_argument("results", type=Path, help="path to the results JSON file")
     render.add_argument("--baseline", type=Path, help="path to a baseline JSON file")
+    compare = commands.add_parser("compare", help="recreate a comparison report from saved results")
+    compare.add_argument("results", type=Path, help="path to the results JSON file")
+    compare.add_argument("--baseline", type=Path, required=True, help="path to the baseline JSON file")
     return parser
 
 def _validate_args(args):

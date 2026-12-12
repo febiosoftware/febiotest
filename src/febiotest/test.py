@@ -12,7 +12,22 @@ from .recovery import RecoveryJournal
 
 def _comparison_path(results_path):
     """Derive the companion report name from the suite results name."""
-    return results_path.with_name(results_path.name.removesuffix(".results.json") + ".comparison.txt")
+    name = results_path.name
+    stem = name.removesuffix(".results.json") if name.endswith(".results.json") else results_path.stem
+    return results_path.with_name(stem + ".comparison.txt")
+
+
+def write_comparison_report(differences, report_path):
+    """Write and display the failure-criterion comparison report."""
+    report = [f"DIFFERENCE: {message}" for failing, message in differences if failing]
+    if report:
+        print("Differences from gold standard:")
+        for line in report:
+            print(f"  {line}")
+    else:
+        print("No failure-criterion differences.")
+    report_path.write_text("\n".join(report or ["No failure-criterion differences."]) + "\n", encoding="utf-8")
+    print(f"Comparison report written to: {report_path}")
 
 
 def run_test_suite(settings, parallel=None, recover=False):
@@ -246,20 +261,9 @@ def finalize_results(settings, failed_cases, cases_results, baseline, results_pa
         # collect the differences between the current results and the baseline
         differences = compare_results(settings, cases_results, baseline)
 
-        # Write summary to console. Show only differences that affect the run's pass/fail status.
-        report = [f"DIFFERENCE: {message}" for failing, message in differences if failing]
-        if report:
-            print("Differences from gold standard:")
-            for line in report:
-                print(f"  {line}")
-        else:
-            print("No failure-criterion differences.")
-
-        # write comparison report to file
         failed = bool(failed_cases) or any(failing for failing, _ in differences)
         report_path = _comparison_path(results_path)
-        report_path.write_text("\n".join(report or ["No failure-criterion differences."]) + "\n", encoding="utf-8")
-        print(f"Comparison report written to: {report_path}")
+        write_comparison_report(differences, report_path)
 
         # return appropriate exit code based on whether any test failed
         return 1 if failed else 0
