@@ -32,7 +32,7 @@ class TablePrinter:
     @staticmethod
     def _supports_color(stream) -> bool:
         """Check terminal support and enable Windows virtual terminal processing."""
-        if not stream.isatty() or os.environ.get("TERM") == "dumb" or os.environ.get("NO_COLOR"):
+        if not stream.isatty() or os.environ.get("TERM") == "dumb":
             return False
         if os.name == "nt":
             import ctypes

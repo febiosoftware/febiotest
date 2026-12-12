@@ -66,7 +66,7 @@ collected, even if that statistic is marked non-failing.
 
 The same commands work on Linux and macOS. The config path is required. Run
 `python -m febiotest --help` to list commands and `python -m febiotest run --help`
-for the run command's options.
+for the run command's options. Each other command also supports `--help`.
 
 Options:
 
@@ -89,12 +89,38 @@ consider the combined CPU and memory demands when choosing N. The
 per FEBio process.
 
 For `suite.toml`, the runner writes `suite.results.json` in the current working
-directory after all cases finish, replacing any existing file. `--output PATH` changes that filename. A run without `--baseline` displays and saves results without comparing them. Comparison runs
+directory after all cases finish, replacing any existing file. `--output PATH` changes that filename. A run without `--baseline` displays and saves results without comparing them; it records a gold standard only if `--record` is supplied. Comparison runs
 also replace `suite.comparison.txt` there (or a report named after the custom output). The results file and gold standard must be
 different paths. The process returns a nonzero status for a failed case,
 failure-policy collection error, or failing comparison difference.
 
 A baseline must contain every statistic named in the suite configuration or saved results being compared. Extra baseline statistics are allowed and ignored. This is checked before running the suite, printing a comparison, or writing a comparison report.
+
+The printed table has one row per case. `File` is the input filename without
+its extension; each remaining column is a configured statistic, named by its
+header. With a baseline, a different integer value shows its signed difference
+in parentheses; other different values show the baseline value in parentheses.
+`N/A` indicates a missing value. Hash columns show `pass` or `fail` when both
+hashes are available, and a shortened digest when there is no baseline.
+
+For example, a comparison might print:
+
+```text
+File |   iterations |   runtime*
+-----|--------------|--------------
+one  |           10 |   1.30 (1.20)
+two  |       17(+2) |         2.00
+```
+
+Here, `one` took 1.30 seconds compared with 1.20 in the baseline, and `two`
+used 17 iterations, two more than its baseline. Runtime differences do not
+fail the comparison because that column is marked with an asterisk.
+
+With a baseline, green marks matching values, red marks differences or missing
+values that count as failures, and yellow marks differences or missing values
+that do not. An asterisk (`*`) in a statistic header means its
+`fail_on_difference` setting is `false`, so differences in that column do not
+fail the comparison. Without a baseline there are no comparison colors.
 
 Results and gold standards use format version 1. Their `statistics` array
 contains the complete configured statistic entries, including their rule-specific
@@ -110,14 +136,19 @@ After reviewing a filtered run, merge its results into a new gold standard:
 
 ```powershell
 python -m febiotest merge suite.results.json --baseline gold.json --output gold.updated.json
+python -m febiotest merge suite.results.json --baseline gold.json --overwrite
 ```
 
-Matching input identifiers are replaced, new cases are appended, and omitted
-baseline cases are retained. Statistic definitions must match (their order may
-differ). Cases with execution or collection errors are rejected. The baseline's
+Matching saved input identifiers are replaced as complete case entries, new cases
+are appended, and omitted baseline cases are retained. Existing case order is
+preserved. Statistic definitions must match exactly by name, including rule
+fields and policies, although their order may differ. Cases with a launch or
+collection error, or a nonzero FEBio exit code, are rejected. The baseline's
 metadata is retained, except for the updated creation timestamp; it therefore
-describes a mixture of runs. Use `--overwrite` instead of `--output` to replace
-the baseline atomically.
+describes a mixture of runs, not necessarily one executable or set of arguments.
+The command reports updated, added, and retained counts. `--output` must name a
+new file distinct from both inputs. Use `--overwrite` instead to replace the
+baseline atomically; the results file must remain distinct from the baseline.
 
 ## Printing saved results
 
@@ -156,6 +187,8 @@ full baseline reports the omitted cases as missing.
 The command exits nonzero for a failing difference or a recorded execution or
 failure-policy collection failure. As with a live run, the report lists
 failure-criterion differences rather than execution diagnostics.
+
+## Recovering an interrupted run
 
 During a run, completed cases are flushed to `suite.recovery.jsonl` in the
 working directory. After interruption, rerun the same command with `--recover`
@@ -320,11 +353,6 @@ columns are marked with `*`. Values are compared exactly. A missing or
 unchanged required output file causes a collection error, preventing a stale
 log, plot, or configured file from being treated as current output. FEBio exit codes also affect
 the run status.
-
-The console table shows integer differences from the baseline, and uses green
-for matches, red for failing differences, and yellow for non-failing
-differences when the terminal supports color. Record mode has no comparison
-colors. Set `NO_COLOR` to a nonempty value to suppress colors.
 
 ## Pattern statistics
 

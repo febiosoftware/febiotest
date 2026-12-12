@@ -72,5 +72,3 @@ class TablePrinterTests(unittest.TestCase):
         self.assertFalse(TablePrinter._supports_color(SimpleNamespace(isatty=lambda: False)))
         with patch.dict("os.environ", {"TERM": "dumb"}):
             self.assertFalse(TablePrinter._supports_color(SimpleNamespace(isatty=lambda: True)))
-        with patch.dict("os.environ", {"NO_COLOR": "1"}):
-            self.assertFalse(TablePrinter._supports_color(SimpleNamespace(isatty=lambda: True)))
