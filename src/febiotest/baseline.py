@@ -22,7 +22,8 @@ def load_results(path, config_dir=None):
     statistics = baseline.get("statistics")
     if (not isinstance(statistics, list) or any(
             not isinstance(rule, dict) or not isinstance(rule.get("name"), str)
-            or not rule["name"].strip() or type(rule.get("fail_on_difference")) is not bool
+            or not rule["name"].strip() or not isinstance(rule.get("rule"), str)
+            or not rule["rule"].strip() or type(rule.get("fail_on_difference")) is not bool
             for rule in statistics)):
         raise ValueError("Invalid statistics in gold standard")
     names = [rule["name"] for rule in statistics]

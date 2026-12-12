@@ -93,8 +93,12 @@ different paths. The process returns a nonzero status for a failed case,
 failure-policy collection error, or failing comparison difference.
 
 Results and gold standards use format version 1. Their `statistics` array
-contains objects with `name` and `fail_on_difference`; case result arrays
-follow that same order.
+contains the complete configured statistic entries, including their rule-specific
+fields. Each entry also includes the effective `fail_on_difference` value,
+even when it defaults to `true`. Case result arrays follow that same order.
+Results therefore include configured source paths and patterns. A `file_pattern`
+entry retains the configured pattern, including any `(?VALUE)` placeholder;
+JSON escaping is used for backslashes in the file.
 
 ## Printing saved results
 
@@ -111,8 +115,8 @@ Cases are matched by their saved input identifiers and statistics by name;
 the files can be stored in different directories. Only cases and statistics
 in the results file are displayed. Missing baseline values appear as `N/A`.
 This command prints only the table and does not create a comparison report.
-It succeeds even when values differ. Saved files do not contain runtime display
-formatting, so numbers are displayed as stored rather than rounded for the table.
+It succeeds even when values differ. Saved rule metadata supplies the same
+runtime and numeric formatting used during a run.
 
 ## Comparing saved results
 

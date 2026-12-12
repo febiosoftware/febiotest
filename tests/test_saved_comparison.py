@@ -17,8 +17,8 @@ class SavedComparisonTests(unittest.TestCase):
             baseline_dir = root / 'reference'
             baseline_dir.mkdir()
             baseline = baseline_dir / 'gold.json'
-            rules = [{'name': 'value', 'fail_on_difference': True},
-                     {'name': 'runtime', 'fail_on_difference': False}]
+            rules = [{'name': 'value', 'rule': 'file_size', 'fail_on_difference': True},
+                     {'name': 'runtime', 'rule': 'process_runtime', 'fail_on_difference': False}]
             actual.write_text(json.dumps({'format_version': 1, 'statistics': rules, 'cases': [
                 {'input': 'a.feb', 'results': [2, 7]}, {'input': 'new.feb', 'results': [1, 2]}]}))
             baseline.write_text(json.dumps({'format_version': 1, 'statistics': rules[::-1], 'cases': [
@@ -36,7 +36,7 @@ class SavedComparisonTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             actual, baseline = root / 'results.json', root / 'gold.json'
-            rules = [{'name': 'runtime', 'fail_on_difference': False}]
+            rules = [{'name': 'runtime', 'rule': 'process_runtime', 'fail_on_difference': False}]
             def save(path, value, **fields):
                 path.write_text(json.dumps({'format_version': 1, 'statistics': rules, 'cases': [
                     {'input': 'a.feb', 'results': [value], **fields}]}))

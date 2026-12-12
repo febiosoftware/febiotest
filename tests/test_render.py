@@ -18,13 +18,13 @@ class PrintResultsTests(unittest.TestCase):
             actual = root / 'results.json'
             baseline = root / 'other' / 'baseline.json'
             actual.write_text(json.dumps({'format_version': 1, 'statistics': [
-                {'name': 'iterations', 'fail_on_difference': True},
-                {'name': 'runtime', 'fail_on_difference': False}], 'cases': [
+                {'name': 'iterations', 'rule': 'file_size', 'fail_on_difference': True},
+                {'name': 'runtime', 'rule': 'process_runtime', 'fail_on_difference': False}], 'cases': [
                 {'input': 'models/a.feb', 'results': [7, 2.5]},
                 {'input': 'models/b.feb', 'results': [None, 1.0]}]}), encoding='utf-8')
             baseline.write_text(json.dumps({'format_version': 1, 'statistics': [
-                {'name': 'runtime', 'fail_on_difference': False},
-                {'name': 'iterations', 'fail_on_difference': True}], 'cases': [
+                {'name': 'runtime', 'rule': 'process_runtime', 'fail_on_difference': False},
+                {'name': 'iterations', 'rule': 'file_size', 'fail_on_difference': True}], 'cases': [
                 {'input': 'models/a.feb', 'results': [1.5, 5]}]}), encoding='utf-8')
             output = StringIO()
             with redirect_stdout(output), redirect_stderr(StringIO()):
@@ -36,8 +36,8 @@ class PrintResultsTests(unittest.TestCase):
             with redirect_stdout(output), redirect_stderr(StringIO()):
                 self.assertEqual(print_results(actual, baseline), 0)
             self.assertIn('7(+2)', output.getvalue())
-            self.assertIn('2.5 (1.5)', output.getvalue())
-            self.assertIn('1.0 (N/A)', output.getvalue())
+            self.assertIn('2.50 (1.50)', output.getvalue())
+            self.assertIn('1.00 (N/A)', output.getvalue())
             self.assertEqual(sorted(p.name for p in root.iterdir()), ['other', 'results.json'])
 
     def test_command_reports_invalid_file_without_traceback(self):

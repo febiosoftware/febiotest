@@ -15,7 +15,7 @@ class BaselineTests(unittest.TestCase):
             baseline_path = config_dir / "baseline.json"
             baseline_path.write_text(json.dumps({
                 "format_version": 1,
-                "statistics": [{"name": "iterations", "fail_on_difference": True}, {"name": "missing", "fail_on_difference": False}],
+                "statistics": [{"name": "iterations", "rule": "file_pattern", "type": "integer", "fail_on_difference": True}, {"name": "missing", "rule": "file_size", "fail_on_difference": False}],
                 "cases": [{"input": "model.feb", "results": [5, None]}],
             }), encoding="utf-8")
             baseline = load_gold_standard(baseline_path, config_dir)
