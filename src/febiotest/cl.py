@@ -16,11 +16,16 @@ def _build_parser():
     run.add_argument("--overwrite", action="store_true", help="replace an existing gold standard (requires --record)")
     run.add_argument("--parallel", type=int, metavar="N", help="run up to N FEBio processes concurrently")
     run.add_argument("--recover", action="store_true", help="resume an interrupted suite")
+    render = commands.add_parser("print", help="print saved results as a table")
+    render.add_argument("results", type=Path, help="path to the results JSON file")
+    render.add_argument("--baseline", type=Path, help="path to a baseline JSON file")
     return parser
 
 def _validate_args(args):
     """Validate the command-line arguments for febiotest."""
 
+    if args.command != "run":
+        return
     if args.parallel is not None and args.parallel < 1:
         raise FEBioTestError("--parallel requires a positive process count")
     if args.overwrite and not args.record:

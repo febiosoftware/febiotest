@@ -85,22 +85,26 @@ def _format_table_row(rules, case, results, baseline=None):
 
     return row
 
-def run_all_cases(settings, results_path, baseline, parallel=None, journal=None) -> tuple[set, list]:
-    """Run all test cases and collect their results."""
-
-    # create the table printer for displaying results
-    table_printer = TablePrinter(num_columns=len(settings.statistics) + 1)  # +1 for file column
+def make_table_printer(statistics, cases):
+    """Create the table shared by live runs and saved results."""
+    table_printer = TablePrinter(num_columns=len(statistics) + 1)
     table_printer.set_color_enabled(True)
-    table_printer.set_alignments(["left"] + ["right"] * len(settings.statistics))
-    headers = ["File", *(rule["name"] + ("" if rule.get("fail_on_difference", True) else "*") for rule in settings.statistics)]
+    table_printer.set_alignments(["left"] + ["right"] * len(statistics))
+    headers = ["File", *(rule["name"] + ("" if rule.get("fail_on_difference", True) else "*") for rule in statistics)]
     table_printer.set_headers(headers)
 
     # Determine the width of the file column for displaying results by finding the longest case filename stem.
-    file_width = max(len(case.path.stem) for case in settings.cases)
+    file_width = max((len(case.path.stem) for case in cases), default=len("File"))
     table_printer.set_column_width(0, file_width)
 
     # Print and flush the heading before the first FEBio process starts.
     table_printer.print_headers()
+    return table_printer
+
+
+def run_all_cases(settings, results_path, baseline, parallel=None, journal=None) -> tuple[set, list]:
+    """Run all test cases and collect their results."""
+    table_printer = make_table_printer(settings.statistics, settings.cases)
 
     return _run_parallel(settings, results_path, baseline, table_printer,
                          1 if parallel is None else parallel, journal)

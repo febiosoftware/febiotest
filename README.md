@@ -82,6 +82,24 @@ contains objects with `name` and `fail_on_difference`; case result arrays
 follow that same order. Files using the earlier array of statistic-name strings
 must be regenerated before they can be used as gold standards.
 
+## Printing saved results
+
+Display the table from a results file without running FEBio:
+
+```powershell
+python -m febiotest print suite.results.json
+python -m febiotest print suite.results.json --baseline gold_standard.json
+```
+
+With a baseline, the table shows differences and uses the saved results'
+`fail_on_difference` policies for colors and `*` column markers, as in a run.
+Cases are matched by their saved input identifiers and statistics by name;
+the files can be stored in different directories. Only cases and statistics
+in the results file are displayed. Missing baseline values appear as `N/A`.
+This command prints only the table and does not create a comparison report.
+It succeeds even when values differ. Saved files do not contain runtime display
+formatting, so numbers are displayed as stored rather than rounded for the table.
+
 During a run, completed cases are flushed to `suite.recovery.jsonl` in the
 working directory. After interruption, rerun the same command with `--recover`
 to reuse recorded cases. The file is removed after the final output is written.

@@ -62,7 +62,7 @@ class CommandLineTests(unittest.TestCase):
         self.assertFalse(args.overwrite)
 
     def test_config_is_required(self):
-        for arguments in ([], ["run"], ["suite.toml"], ["print", "results.json"]):
+        for arguments in ([], ["run"], ["suite.toml"], ["print"], ["compare", "results.json"]):
             with self.subTest(arguments=arguments), redirect_stderr(StringIO()), self.assertRaises(SystemExit) as error:
                 _build_parser().parse_args(arguments)
             self.assertEqual(error.exception.code, 2)

@@ -10,7 +10,7 @@ from febiotest.errors import FEBioTestError
 
 class MainTests(unittest.TestCase):
     def test_main_success_and_expected_error(self):
-        args = SimpleNamespace(parallel=3, recover=True)
+        args = SimpleNamespace(command='run', parallel=3, recover=True)
         with patch('febiotest.__main__.process_cl_args', return_value=args), patch('febiotest.__main__.load_config', return_value='settings') as load, patch('febiotest.__main__.run_test_suite', return_value=0) as run:
             self.assertEqual(__main__.main(), 0)
             load.assert_called_once_with(args)

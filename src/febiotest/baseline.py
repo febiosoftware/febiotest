@@ -5,11 +5,17 @@ from .errors import FEBioTestError
 
 def load_gold_standard(path, config_dir):
     """Read and validate the baseline, indexing cases by resolved input path."""
+    _, cases = load_results(path, config_dir)
+    return cases
+
+
+def load_results(path, config_dir=None):
+    """Read a results file, indexing by identifier or by resolved input path."""
     try:
         with path.open(encoding="utf-8") as file:
             baseline = json.load(file)
     except Exception as e:
-        raise FEBioTestError(f"Failed to load gold standard: {e}")
+        raise FEBioTestError(f"Failed to load results file {path}: {e}") from e
     
     if not isinstance(baseline, dict) or baseline.get("format_version") != 1 or not isinstance(baseline.get("cases"), list):
         raise ValueError("Invalid or unsupported gold standard format")
@@ -29,7 +35,7 @@ def load_gold_standard(path, config_dir):
         if (not isinstance(entry, dict) or not isinstance(entry.get("input"), str)
                 or not isinstance(entry.get("results"), list) or len(entry["results"]) != len(names)):
             raise ValueError("Invalid case in gold standard")
-        case_path = (config_dir / entry["input"]).resolve()
+        case_path = (config_dir / entry["input"]).resolve() if config_dir is not None else entry["input"]
         if case_path in cases:
             raise ValueError(f"Duplicate case in gold standard: {entry['input']}")
         results = {name: value for name, value in zip(names, entry["results"]) if value is not None}
@@ -37,7 +43,7 @@ def load_gold_standard(path, config_dir):
             if key in entry:
                 results[key] = entry[key]
         cases[case_path] = {**entry, "results": results}
-    return cases
+    return statistics, cases
 
 
 def compare_case(settings, case, actual, baseline):

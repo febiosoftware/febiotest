@@ -3,6 +3,7 @@ from .errors import FEBioTestError
 from .cl import process_cl_args
 from .config import load_config
 from .test import run_test_suite
+from .render import print_results
 
 def main():
     """Main application entry point.
@@ -12,6 +13,9 @@ def main():
     try:
         # process command line
         args = process_cl_args()
+
+        if args.command == "print":
+            return print_results(args.results, args.baseline)
 
         # Load settings and prepare the test environment.
         settings = load_config(args)
