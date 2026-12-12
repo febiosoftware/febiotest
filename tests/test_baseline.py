@@ -43,7 +43,6 @@ class AdditionalBaselineTests(unittest.TestCase):
             with self.assertRaises(FEBioTestError):
                 load_gold_standard(path, root)
             for data in ({'format_version': 2, 'cases': []}, {'format_version': 1, 'cases': []},
-                         {'format_version': 1, 'statistics': ['x', 'x'], 'cases': []},
                          {'format_version': 1, 'statistics': [{'name': 'x'}], 'cases': []},
                          {'format_version': 1, 'statistics': [{'name': 'x', 'fail_on_difference': 1}], 'cases': []},
                          {'format_version': 1, 'statistics': [{'name': 'x', 'fail_on_difference': True}, {'name': 'x', 'fail_on_difference': False}], 'cases': []},

@@ -43,7 +43,7 @@ class PrintResultsTests(unittest.TestCase):
     def test_command_reports_invalid_file_without_traceback(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'bad.json'
-            path.write_text('{"format_version": 1, "statistics": ["old"], "cases": []}', encoding='utf-8')
+            path.write_text('{"format_version": 1, "statistics": [{"name": "value"}], "cases": []}', encoding='utf-8')
             error = StringIO()
             with patch('sys.argv', ['febiotest', 'print', str(path)]), redirect_stderr(error):
                 self.assertEqual(__main__.main(), 1)

@@ -79,8 +79,7 @@ failure-policy collection error, or failing comparison difference.
 
 Results and gold standards use format version 1. Their `statistics` array
 contains objects with `name` and `fail_on_difference`; case result arrays
-follow that same order. Files using the earlier array of statistic-name strings
-must be regenerated before they can be used as gold standards.
+follow that same order.
 
 ## Printing saved results
 
