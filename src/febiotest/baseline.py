@@ -24,6 +24,7 @@ def load_results(path, config_dir=None):
             not isinstance(rule, dict) or not isinstance(rule.get("name"), str)
             or not rule["name"].strip() or not isinstance(rule.get("rule"), str)
             or not rule["rule"].strip() or type(rule.get("fail_on_difference")) is not bool
+            or (rule["rule"] == "file_hash" and type(rule.get("normalize")) is not bool)
             for rule in statistics)):
         raise ValueError("Invalid statistics in gold standard")
     names = [rule["name"] for rule in statistics]
@@ -43,13 +44,23 @@ def load_results(path, config_dir=None):
         for key in ("febio_exit_code", "collection_error", "launch_error"):
             if key in entry:
                 results[key] = entry[key]
-        cases[case_path] = {**entry, "results": results}
+        cases[case_path] = {**entry, "results": results, "_statistics": {rule["name"]: rule for rule in statistics}}
     return statistics, cases
+
+
+def hash_normalization_differs(rule, expected_case):
+    """Check the saved baseline rule when comparing a file hash."""
+    if rule.get("rule") != "file_hash" or "_statistics" not in expected_case:
+        return False
+    expected_rule = expected_case["_statistics"].get(rule["name"])
+    return (expected_rule is not None and expected_rule.get("rule") == "file_hash"
+            and rule["normalize"] != expected_rule["normalize"])
 
 
 def compare_case(settings, case, actual, baseline):
     """Report baseline differences for one case."""
     policies = {rule["name"]: rule.get("fail_on_difference", True) for rule in settings.statistics}
+    rules = {rule["name"]: rule for rule in settings.statistics}
     differences = []
     expected_case = baseline.get(case.path)
     if expected_case is None:
@@ -64,6 +75,10 @@ def compare_case(settings, case, actual, baseline):
             message = f"{case.identifier}: {key}: missing from gold standard; actual {actual[key]!r}"
         elif key not in actual:
             message = f"{case.identifier}: {key}: expected {expected[key]!r}; missing from run"
+        elif key in rules and hash_normalization_differs(rules[key], expected_case):
+            expected_normalize = expected_case["_statistics"][key]["normalize"]
+            message = (f"{case.identifier}: {key}: expected {expected[key]!r} (normalize={expected_normalize}); "
+                       f"actual {actual[key]!r} (normalize={rules[key]['normalize']})")
         elif expected[key] != actual[key]:
             message = f"{case.identifier}: {key}: expected {expected[key]!r}; actual {actual[key]!r}"
         else:

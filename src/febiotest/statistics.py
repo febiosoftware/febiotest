@@ -1,3 +1,4 @@
+import hashlib
 import re
 import sys
 from pathlib import Path
@@ -16,7 +17,7 @@ def _snapshot_files(settings, case):
     """Capture file state before launch, preserving errors for collection."""
     snapshots = {}
     for rule in settings.statistics:
-        if rule.get("rule") in ("file_size", "file_pattern"):
+        if rule.get("rule") in ("file_size", "file_pattern", "file_hash"):
             path = _source_path(settings, case, rule)
             if path not in snapshots:
                 try:
@@ -72,6 +73,23 @@ def _apply_file_pattern(log_path, rule):
         raise ValueError(f"Statistic {name!r}: unsupported type {rule['type']!r}")
     return results
 
+def _file_hash(path, normalize):
+    """Hash bytes, optionally converting CRLF to LF across chunk boundaries."""
+    digest = hashlib.sha256()
+    pending = b""
+    with path.open("rb") as file:
+        while chunk := file.read(65536):
+            if normalize:
+                chunk = pending + chunk
+                pending = b"\r" if chunk.endswith(b"\r") else b""
+                if pending:
+                    chunk = chunk[:-1]
+                chunk = chunk.replace(b"\r\n", b"\n")
+            digest.update(chunk)
+    digest.update(pending)
+    return digest.hexdigest()
+
+
 def _collect_results(settings, case, returncode, elapsed, previous_files=None):
     """Collect each configured statistic independently for one case."""
     results = {"febio_exit_code": returncode}
@@ -84,7 +102,7 @@ def _collect_results(settings, case, returncode, elapsed, previous_files=None):
             if statistic_rule == "process_runtime":
                 # we want to only record the elapsed time to two digits after the decimal point
                 results[name] = round(elapsed, 2)
-            elif statistic_rule in ("file_size", "file_pattern"):
+            elif statistic_rule in ("file_size", "file_pattern", "file_hash"):
                 path = _source_path(settings, case, rule)
                 if previous_files is None or path not in previous_files:
                     raise ValueError(f"No prior file metadata for: {path}")
@@ -96,6 +114,8 @@ def _collect_results(settings, case, returncode, elapsed, previous_files=None):
                     raise ValueError(f"File was not updated: {path}")
                 if statistic_rule == "file_size":
                     results[name] = current.st_size
+                elif statistic_rule == "file_hash":
+                    results[name] = _file_hash(path, rule["normalize"])
                 else:
                     results.update(_apply_file_pattern(path, rule))
             else:

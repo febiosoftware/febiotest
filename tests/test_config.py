@@ -33,6 +33,17 @@ fail_on_difference = true
 
 
 class ConfigTests(unittest.TestCase):
+    def test_file_hash_requires_source_and_boolean_normalize(self):
+        from febiotest.config import _validate_config
+        base = {'name': 'hash', 'rule': 'file_hash', 'source': 'out.txt', 'normalize': True}
+        for changes, message in (({'source': ''}, 'source'), ({'normalize': None}, 'normalize'),
+                                 ({'normalize': 1}, 'normalize')):
+            config = {'febio': {}, 'cases': [], 'statistics': [{**base, **changes}]}
+            with self.subTest(changes=changes), self.assertRaisesRegex(FEBioTestError, message):
+                _validate_config(config)
+        for value in (True, False):
+            _validate_config({'febio': {}, 'cases': [], 'statistics': [{**base, 'normalize': value}]})
+
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp_dir.cleanup)

@@ -9,6 +9,27 @@ from febiotest.types import Case
 
 
 class BaselineTests(unittest.TestCase):
+    def test_live_comparison_detects_hash_normalization_difference(self):
+        from febiotest.test import _format_table_row, _table_colors
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / 'gold.json'
+            digest = 'a' * 64
+            rule = {'name': 'hash', 'rule': 'file_hash', 'source': 'out.txt',
+                    'normalize': False, 'fail_on_difference': True}
+            path.write_text(json.dumps({'format_version': 1, 'statistics': [rule],
+                                        'cases': [{'input': 'a.feb', 'results': [digest]}]}))
+            baseline = load_gold_standard(path, root)
+            case = Case((root / 'a.feb').resolve(), 'a.feb')
+            rules = [{**rule, 'normalize': True}]
+            settings = SimpleNamespace(statistics=rules, filename_filter=None, category_filter=None)
+            results = {'hash': digest}
+            differences = compare_results(settings, [(case, results)], baseline)
+            self.assertTrue(differences[0][0])
+            self.assertIn('normalize=False', differences[0][1])
+            self.assertEqual(_format_table_row(rules, case, results, baseline), ['a', 'fail'])
+            self.assertEqual(_table_colors(rules, case, results, baseline), [None, '31'])
+
     def test_load_and_compare_baseline(self):
         with tempfile.TemporaryDirectory() as directory:
             config_dir = Path(directory)

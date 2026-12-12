@@ -325,6 +325,17 @@ class TaskRunTests(unittest.TestCase):
         self.assertEqual(_table_colors(rules, self.case, results, {}),
                          [None, "31", "31", "33", "31", "33"])
 
+    def test_hash_table_display(self):
+        rule = {'name': 'h', 'rule': 'file_hash'}
+        digest = 'a' * 64
+        results = {'h': digest}
+        self.assertEqual(_format_table_row([rule], self.case, results), ['model', 'aaaa'])
+        for expected, display in ((digest, 'pass'), ('b' * 64, 'fail')):
+            baseline = {self.case.path: {'results': {'h': expected}}}
+            self.assertEqual(_format_table_row([rule], self.case, results, baseline), ['model', display])
+        self.assertEqual(_format_table_row([rule], self.case, results, {}), ['model', 'N/A'])
+        self.assertEqual(_format_table_row([rule], self.case, {}, {self.case.path: {'results': results}}), ['model', 'N/A'])
+
 
 
 class AdditionalRunTests(unittest.TestCase):

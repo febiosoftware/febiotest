@@ -37,8 +37,10 @@ def _validate_config(config):
         names.add(name)
         if not isinstance(rule.get("rule"), str) or not rule["rule"].strip():
             raise FEBioTestError(f"Statistic {rule.get('name', '<unnamed>')!r}: rule must be a nonempty string")
-        if rule["rule"] in ("file_size", "file_pattern") and (not isinstance(rule.get("source"), str) or not rule["source"].strip()):
+        if rule["rule"] in ("file_size", "file_pattern", "file_hash") and (not isinstance(rule.get("source"), str) or not rule["source"].strip()):
             raise FEBioTestError(f"Statistic {rule.get('name', '<unnamed>')!r}: {rule['rule']} source must be a nonempty path")
+        if rule["rule"] == "file_hash" and type(rule.get("normalize")) is not bool:
+            raise FEBioTestError(f"Statistic {name!r}: file_hash normalize must be true or false")
         if not isinstance(rule.get("fail_on_difference", True), bool):
             raise FEBioTestError(f"Statistic {rule.get('name', '<unnamed>')!r}: fail_on_difference must be true or false")
     # validate that the FEBio arguments are a list of strings

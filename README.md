@@ -237,9 +237,10 @@ Each `[[statistics]]` entry has a `name` and `rule`. Supported rules are:
 | --- | --- |
 | `file_size` | Size in bytes of the file specified by `source`. |
 | `file_pattern` | A numeric value captured from the text file specified by `source`. Requires `pattern` and `type`. |
+| `file_hash` | SHA-256 digest of the file specified by `source`. Requires boolean `normalize`. |
 | `process_runtime` | Seconds from launch until the runner observes exit, rounded to two decimal places. |
 
-For other output files, `file_size` and `file_pattern` take an explicit `source`
+For other output files, `file_size`, `file_pattern`, and `file_hash` take an explicit `source`
 path. The path can contain `{input.stem}` for the input filename without its
 final extension, or `{log.stem}` for the log filename without its final
 extension. The log name is derived from the options file for a task with
@@ -263,7 +264,24 @@ rule = "file_pattern"
 source = "results/{input.stem}.txt"
 pattern = 'Objective:\s*(?VALUE)'
 type = "float"
+
+[[statistics]]
+name = "output hash"
+rule = "file_hash"
+source = "results/{input.stem}.txt"
+normalize = true
 ```
+
+For `file_hash`, `normalize = true` replaces CRLF with LF before hashing, which
+avoids differences caused by Windows and Unix line endings. Lone CR and LF bytes
+are preserved. Use `normalize = false` to hash exact bytes, including for binary
+files. The full 64-character hexadecimal digest is saved in results and gold
+standards. Without a baseline the table displays the prefix that fits the column;
+with a baseline it displays `pass` or `fail`, or `N/A` if either hash is missing.
+Failure-criterion hash differences in the comparison report include both full
+digests. As with other statistics, non-failing differences are omitted from that
+report. Different normalization settings are treated as a difference even when
+the digests match; the report includes both settings and full digests.
 
 Relative source paths are resolved from the configuration file's directory;
 absolute paths are also supported. For example, an input named `models/a.feb`

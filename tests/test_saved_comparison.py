@@ -10,6 +10,57 @@ from febiotest import __main__
 
 
 class SavedComparisonTests(unittest.TestCase):
+    def test_hash_normalization_difference_with_matching_digest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            actual, baseline = root / 'results.json', root / 'gold.json'
+            digest = 'a' * 64
+            def save(path, normalize, failing=True):
+                rule = {'name': 'hash', 'rule': 'file_hash', 'source': 'out.txt',
+                        'normalize': normalize, 'fail_on_difference': failing}
+                path.write_text(json.dumps({'format_version': 1, 'statistics': [rule],
+                                            'cases': [{'input': 'a.feb', 'results': [digest]}]}))
+            save(actual, True)
+            save(baseline, False)
+            with patch('sys.argv', ['febiotest', 'print', str(actual), '--baseline', str(baseline)]), redirect_stdout(StringIO()) as output, redirect_stderr(StringIO()):
+                self.assertEqual(__main__.main(), 0)
+            self.assertIn('fail', output.getvalue())
+            with patch('sys.argv', ['febiotest', 'compare', str(actual), '--baseline', str(baseline)]), redirect_stdout(StringIO()):
+                self.assertEqual(__main__.main(), 1)
+            report = (root / 'results.comparison.txt').read_text(encoding='utf-8')
+            self.assertIn('normalize=False', report)
+            self.assertIn('normalize=True', report)
+            self.assertEqual(report.count(digest), 2)
+            save(actual, True, failing=False)
+            with patch('sys.argv', ['febiotest', 'compare', str(actual), '--baseline', str(baseline)]), redirect_stdout(StringIO()):
+                self.assertEqual(__main__.main(), 0)
+            save(baseline, True)
+            with patch('sys.argv', ['febiotest', 'print', str(actual), '--baseline', str(baseline)]), redirect_stdout(StringIO()) as output, redirect_stderr(StringIO()):
+                self.assertEqual(__main__.main(), 0)
+            self.assertIn('pass', output.getvalue())
+
+    def test_hash_results_print_and_report_complete_digests(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            actual, baseline = root / 'results.json', root / 'gold.json'
+            rules = [{'name': 'hash', 'rule': 'file_hash', 'source': 'out.txt',
+                      'normalize': True, 'fail_on_difference': True}]
+            for path, digest in ((actual, 'a' * 64), (baseline, 'b' * 64)):
+                path.write_text(json.dumps({'format_version': 1, 'statistics': rules,
+                                            'cases': [{'input': 'a.feb', 'results': [digest]}]}))
+            with patch('sys.argv', ['febiotest', 'print', str(actual)]), redirect_stdout(StringIO()) as output, redirect_stderr(StringIO()):
+                self.assertEqual(__main__.main(), 0)
+            self.assertIn('aaaaaa', output.getvalue())
+            self.assertNotIn('a' * 64, output.getvalue())
+            with patch('sys.argv', ['febiotest', 'print', str(actual), '--baseline', str(baseline)]), redirect_stdout(StringIO()) as output, redirect_stderr(StringIO()):
+                self.assertEqual(__main__.main(), 0)
+            self.assertIn('fail', output.getvalue())
+            with patch('sys.argv', ['febiotest', 'compare', str(actual), '--baseline', str(baseline)]), redirect_stdout(StringIO()):
+                self.assertEqual(__main__.main(), 1)
+            report = (root / 'results.comparison.txt').read_text(encoding='utf-8')
+            self.assertIn('a' * 64, report)
+            self.assertIn('b' * 64, report)
+
     def test_report_policies_missing_cases_and_result_based_path(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

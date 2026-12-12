@@ -2,7 +2,7 @@ import sys
 import time
 from pathlib import Path
 from subprocess import TimeoutExpired
-from .baseline import compare_case, compare_results, load_gold_standard
+from .baseline import compare_case, compare_results, hash_normalization_differs, load_gold_standard
 from .errors import FEBioTestError
 from .run import start_case
 from .output import write_test_results
@@ -61,11 +61,13 @@ def _table_colors(rules, case, results, baseline):
     """Choose colors from the same per-statistic comparison policies as the report."""
     if baseline is None:
         return [None] * (len(rules) + 1)
-    expected = baseline.get(case.path, {}).get("results", {})
+    expected_case = baseline.get(case.path, {})
+    expected = expected_case.get("results", {})
     colors = [None]
     for rule in rules:
         name = rule["name"]
-        matches = name in results and name in expected and results[name] == expected[name]
+        matches = (name in results and name in expected and results[name] == expected[name]
+                   and not hash_normalization_differs(rule, expected_case))
         colors.append("32" if matches else "31" if rule.get("fail_on_difference", True) else "33")
     return colors
 
@@ -81,9 +83,16 @@ def _format_table_row(rules, case, results, baseline=None):
             return f"{value:.2f}"
         return str(value)
 
-    def display_value(rule, results, expected):
+    def display_value(rule, results, expected, expected_case):
         name = rule["name"]
         value = results.get(name)
+        if rule.get("rule") == "file_hash":
+            if value is None or (expected is not None and expected.get(name) is None):
+                return "N/A"
+            if expected is not None:
+                return "pass" if value == expected[name] and not hash_normalization_differs(rule, expected_case) else "fail"
+            header = name + ("" if rule.get("fail_on_difference", True) else "*")
+            return str(value)[:max(4, len(header) + 2)]
         displayed = format_value(rule, value)
         # Record mode has no baseline; run mode marks missing values as N/A.
         if expected is not None and (name not in results or name not in expected or value != expected[name]):
@@ -95,8 +104,9 @@ def _format_table_row(rules, case, results, baseline=None):
                 displayed += f" ({format_value(rule, baseline_value)})"
         return displayed
 
-    expected = None if baseline is None else baseline.get(case.path, {}).get("results", {})
-    row = [case.path.stem, *(display_value(rule, results, expected) for rule in rules)]
+    expected_case = {} if baseline is None else baseline.get(case.path, {})
+    expected = None if baseline is None else expected_case.get("results", {})
+    row = [case.path.stem, *(display_value(rule, results, expected, expected_case) for rule in rules)]
 
     return row
 
@@ -107,6 +117,9 @@ def make_table_printer(statistics, cases):
     table_printer.set_alignments(["left"] + ["right"] * len(statistics))
     headers = ["File", *(rule["name"] + ("" if rule.get("fail_on_difference", True) else "*") for rule in statistics)]
     table_printer.set_headers(headers)
+    for index, rule in enumerate(statistics, 1):
+        if rule.get("rule") == "file_hash":
+            table_printer.set_column_width(index, max(4, table_printer.widths[index]))
 
     # Determine the width of the file column for displaying results by finding the longest case filename stem.
     file_width = max((len(case.path.stem) for case in cases), default=len("File"))
@@ -138,7 +151,7 @@ def _validate_case_outputs(settings, results_path, parallel):
     owners = {}
     for index, case in enumerate(settings.cases):
         paths = [_source_path(settings, case, rule) for rule in settings.statistics
-                 if rule.get("rule") in ("file_size", "file_pattern")]
+                 if rule.get("rule") in ("file_size", "file_pattern", "file_hash")]
         if case.log is not None:
             paths.append(case.log.resolve())
         for path in paths:
