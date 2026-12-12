@@ -258,6 +258,31 @@ class TaskRunTests(unittest.TestCase):
         rule = {"name": "value", "pattern": r"value: (?P<value>\d+\.\d+)", "type": "float"}
         self.assertEqual(_apply_file_pattern(self.log, rule), {"value": 1.25})
 
+    def test_multiline_data_record_occurrences(self):
+        self.log.write_bytes(
+            b"Data = solution_norm\r\n0 1.25\r\n"
+            b"Data = other\r\n0 99\r\n"
+            b"Data = solution_norm\r\n0 3.14954513336\r\n"
+        )
+        rule = {"name": "norm", "pattern": r"^Data = solution_norm\n0 (?VALUE)$",
+                "type": "float"}
+        with self.assertRaisesRegex(ValueError, "expected one match, found 2"):
+            _apply_file_pattern(self.log, rule)
+        for occurrence, expected in (("first", 1.25), ("last", 3.14954513336)):
+            with self.subTest(occurrence=occurrence):
+                self.assertEqual(_apply_file_pattern(self.log, {**rule, "occurrence": occurrence}),
+                                 {"norm": expected})
+        with self.assertRaisesRegex(ValueError, "occurrence must"):
+            _apply_file_pattern(self.log, {**rule, "occurrence": "invalid"})
+        with self.assertRaisesRegex(ValueError, "found 0"):
+            _apply_file_pattern(self.log, {**rule, "pattern": r"missing (?VALUE)", "occurrence": "last"})
+
+    def test_only_occurrence_accepts_single_match(self):
+        self.log.write_text("value: 7\n", encoding="utf-8")
+        rule = {"name": "value", "pattern": r"^value: (?VALUE)$", "type": "integer",
+                "occurrence": "only"}
+        self.assertEqual(_apply_file_pattern(self.log, rule), {"value": 7})
+
     def test_ambiguous_placeholders_are_rejected(self):
         self.log.write_text("value: 1 2\n", encoding="utf-8")
         for pattern in (r"(?VALUE) (?VALUE)", r"(?P<value>\d+) (?VALUE)"):

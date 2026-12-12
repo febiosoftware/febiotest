@@ -238,4 +238,23 @@ type = "float"
 Floating-point captures support signs, decimals, and scientific notation.
 Patterns with an explicit `(?P<value>...)` capture are also supported. Use
 exactly one `(?VALUE)` placeholder, and do not combine it with an explicit
-`value` capture group. Each pattern must match exactly one line in the selected text file.
+`value` capture group. Patterns search the entire file and may span lines; `^`
+and `$` also match line boundaries. By default, a pattern must match exactly
+once. Set `occurrence` to `first` or `last` to select from repeated matches;
+`only` explicitly selects the default. A missing match is always an error.
+
+For example, to capture the last `solution_norm` data record from a FEBio log:
+
+```toml
+[[statistics]]
+name = "solution norm"
+rule = "file_pattern"
+source = "{log}"
+pattern = '^Data = solution_norm\n0 (?VALUE)$'
+type = "float"
+occurrence = "last"
+```
+
+This expects the exact `Data = solution_norm` line immediately followed by a
+line starting with `0 ` and containing the value. Text file line endings are
+normalized before matching.

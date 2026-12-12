@@ -31,10 +31,10 @@ def _snapshot_files(settings, case):
 def _apply_file_pattern(log_path, rule):
     """Apply a configured regex to a text file and convert its captured value.
 
-    Each rule must match exactly one line and contain a named 'value' group
-    or a (?VALUE) placeholder appropriate for its numeric type.
+    Patterns may span lines and must contain a named 'value' group or a
+    (?VALUE) placeholder appropriate for their numeric type.
     """
-    lines = log_path.read_text(encoding="utf-8").splitlines()
+    text = log_path.read_text(encoding="utf-8")
     results = {}
     name = rule["name"]
     pattern_text = rule["pattern"]
@@ -54,13 +54,16 @@ def _apply_file_pattern(log_path, rule):
         if value_pattern is None:
             raise ValueError(f"Statistic {name!r}: unsupported type {rule['type']!r}")
         pattern_text = pattern_text.replace("(?VALUE)", f"(?P<value>{value_pattern})")
-    pattern = re.compile(pattern_text)
+    pattern = re.compile(pattern_text, re.MULTILINE)
     if "value" not in pattern.groupindex:
         raise ValueError(f"Statistic {name!r} needs a named 'value' capture group")
-    matches = [match for line in lines if (match := pattern.search(line))]
-    if len(matches) != 1:
+    occurrence = rule.get("occurrence", "only")
+    if occurrence not in ("only", "first", "last"):
+        raise ValueError(f"Statistic {name!r}: occurrence must be 'only', 'first', or 'last'")
+    matches = list(pattern.finditer(text))
+    if not matches or (occurrence == "only" and len(matches) != 1):
         raise ValueError(f"Statistic {name!r}: expected one match, found {len(matches)}")
-    value = matches[0].group("value")
+    value = matches[-1 if occurrence == "last" else 0].group("value")
     if rule["type"] == "integer":
         results[name] = int(value)
     elif rule["type"] == "float":
