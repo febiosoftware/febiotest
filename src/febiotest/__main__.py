@@ -6,6 +6,7 @@ from .test import run_test_suite
 from .render import print_results
 from .saved_comparison import compare_saved_results
 from .create import create_config
+from .merge import merge_results
 
 def main():
     """Main application entry point.
@@ -23,6 +24,8 @@ def main():
             return print_results(args.results, args.baseline)
         if args.command == "compare":
             return compare_saved_results(args.results, args.baseline)
+        if args.command == "merge":
+            return merge_results(args.results, args.baseline, args.output, args.overwrite)
 
         # Load settings and prepare the test environment.
         settings = load_config(args)

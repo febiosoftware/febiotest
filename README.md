@@ -104,6 +104,21 @@ Results therefore include configured source paths and patterns. A `file_pattern`
 entry retains the configured pattern, including any `(?VALUE)` placeholder;
 JSON escaping is used for backslashes in the file.
 
+## Merging saved results into a gold standard
+
+After reviewing a filtered run, merge its results into a new gold standard:
+
+```powershell
+python -m febiotest merge suite.results.json --baseline gold.json --output gold.updated.json
+```
+
+Matching input identifiers are replaced, new cases are appended, and omitted
+baseline cases are retained. Statistic definitions must match (their order may
+differ). Cases with execution or collection errors are rejected. The baseline's
+metadata is retained, except for the updated creation timestamp; it therefore
+describes a mixture of runs. Use `--overwrite` instead of `--output` to replace
+the baseline atomically.
+
 ## Printing saved results
 
 Display the table from a results file without running FEBio:

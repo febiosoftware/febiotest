@@ -30,6 +30,12 @@ def _build_parser():
     compare = commands.add_parser("compare", help="recreate a comparison report from saved results")
     compare.add_argument("results", type=Path, help="path to the results JSON file")
     compare.add_argument("--baseline", type=Path, required=True, help="path to the baseline JSON file")
+    merge = commands.add_parser("merge", help="merge saved results into a gold standard")
+    merge.add_argument("results", type=Path)
+    merge.add_argument("--baseline", type=Path, required=True)
+    destination = merge.add_mutually_exclusive_group(required=True)
+    destination.add_argument("--output", type=Path, help="write a new gold standard")
+    destination.add_argument("--overwrite", action="store_true", help="replace the baseline")
     return parser
 
 def _validate_args(args):
