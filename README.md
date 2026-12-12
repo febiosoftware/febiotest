@@ -38,8 +38,8 @@ chosen working directory, replacing `path/to/suite.toml` with your
 configuration path:
 
 ```powershell
-python -m febiotest path/to/suite.toml --record
-python -m febiotest path/to/suite.toml
+python -m febiotest run path/to/suite.toml --record
+python -m febiotest run path/to/suite.toml
 ```
 
 The first command runs the full suite and records its gold standard. Review
@@ -50,7 +50,8 @@ Recording is refused if a case fails or any configured statistic cannot be
 collected, even if that statistic is marked non-failing.
 
 The same commands work on Linux and macOS. The config path is required. Run
-`python -m febiotest --help` for the command-line reference.
+`python -m febiotest --help` to list commands and `python -m febiotest run --help`
+for the run command's options. The `run` subcommand is required.
 
 Options:
 
@@ -64,7 +65,7 @@ Options:
   integer). Without this option, cases run one at a time.
 - `--recover` resumes an interrupted run with the same configuration and selection.
 
-For example, `python -m febiotest suite.toml --parallel 4` runs up to four
+For example, `python -m febiotest run suite.toml --parallel 4` runs up to four
 cases concurrently. FEBio processes may themselves use multiple threads, so
 consider the combined CPU and memory demands when choosing N. The
 `OMP_NUM_THREADS` environment setting described below can limit OpenMP threads

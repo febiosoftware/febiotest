@@ -5,15 +5,17 @@ from .errors import FEBioTestError
 def _build_parser():
     """Build the command-line argument parser for febiotest."""
 
-    parser = argparse.ArgumentParser(description="Run febiotest.")
-    parser.add_argument("config", type=Path, help="path to the configuration file")
-    parser.add_argument("--febio", help="path to the FEBio executable")
-    parser.add_argument("--record", action="store_true", help="record a gold standard")
-    parser.add_argument("--filter", help="select filenames matching this regular expression")
-    parser.add_argument("--category", help="select cases that match a specific category")
-    parser.add_argument("--overwrite", action="store_true", help="replace an existing gold standard (requires --record)")
-    parser.add_argument("--parallel", type=int, metavar="N", help="run up to N FEBio processes concurrently")
-    parser.add_argument("--recover", action="store_true", help="resume an interrupted suite")
+    parser = argparse.ArgumentParser(description="Run FEBio test suites.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    run = commands.add_parser("run", help="run a test suite", description="Run a FEBio test suite.")
+    run.add_argument("config", type=Path, help="path to the configuration file")
+    run.add_argument("--febio", help="path to the FEBio executable")
+    run.add_argument("--record", action="store_true", help="record a gold standard")
+    run.add_argument("--filter", help="select filenames matching this regular expression")
+    run.add_argument("--category", help="select cases that match a specific category")
+    run.add_argument("--overwrite", action="store_true", help="replace an existing gold standard (requires --record)")
+    run.add_argument("--parallel", type=int, metavar="N", help="run up to N FEBio processes concurrently")
+    run.add_argument("--recover", action="store_true", help="resume an interrupted suite")
     return parser
 
 def _validate_args(args):
