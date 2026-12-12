@@ -30,6 +30,21 @@ python -m pip uninstall febiotest
 
 Uninstalling an editable installation does not delete the source repository.
 
+## Creating a suite configuration
+
+A draft configuration can be created from FEBio files in the current directory:
+
+```powershell
+python -m febiotest create suite.toml
+python -m febiotest create suite.toml --glob "co*.feb"
+python -m febiotest create suite.toml --febio "path/to/febio4"
+```
+
+The output file must not already exist unless `--overwrite` is supplied. The default glob is `*.feb`; the
+optional glob replaces it. The command reports an error if no files match.
+Set the executable (or supply it with `--febio`) and add the gold standard and statistics to the draft before
+running it, as described below. Input paths are relative to the output file.
+
 ## Running a suite
 
 A FEBio executable is required. Create a suite configuration as described
@@ -51,7 +66,7 @@ collected, even if that statistic is marked non-failing.
 
 The same commands work on Linux and macOS. The config path is required. Run
 `python -m febiotest --help` to list commands and `python -m febiotest run --help`
-for the run command's options. The `run` subcommand is required.
+for the run command's options.
 
 Options:
 

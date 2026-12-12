@@ -9,6 +9,12 @@ from febiotest.errors import FEBioTestError
 
 
 class MainTests(unittest.TestCase):
+    def test_create_passes_febio_to_generator(self):
+        args = SimpleNamespace(command='create', output='suite.toml', glob='*.feb', overwrite=False, febio='febio4')
+        with patch('febiotest.__main__.process_cl_args', return_value=args), patch('febiotest.__main__.create_config', return_value=0) as create:
+            self.assertEqual(__main__.main(), 0)
+            create.assert_called_once_with('suite.toml', '*.feb', False, 'febio4')
+
     def test_main_success_and_expected_error(self):
         args = SimpleNamespace(command='run', parallel=3, recover=True)
         with patch('febiotest.__main__.process_cl_args', return_value=args), patch('febiotest.__main__.load_config', return_value='settings') as load, patch('febiotest.__main__.run_test_suite', return_value=0) as run:

@@ -7,6 +7,11 @@ def _build_parser():
 
     parser = argparse.ArgumentParser(description="Run FEBio test suites.")
     commands = parser.add_subparsers(dest="command", required=True)
+    create = commands.add_parser("create", help="create a draft suite configuration")
+    create.add_argument("output", type=Path, help="path to the TOML file to create")
+    create.add_argument("--glob", default="*.feb", help="file search pattern (default: *.feb)")
+    create.add_argument("--febio", help="path to the FEBio executable")
+    create.add_argument("--overwrite", action="store_true", help="replace an existing output file")
     run = commands.add_parser("run", help="run a test suite", description="Run a FEBio test suite.")
     run.add_argument("config", type=Path, help="path to the configuration file")
     run.add_argument("--febio", help="path to the FEBio executable")

@@ -5,6 +5,7 @@ from .config import load_config
 from .test import run_test_suite
 from .render import print_results
 from .saved_comparison import compare_saved_results
+from .create import create_config
 
 def main():
     """Main application entry point.
@@ -14,6 +15,9 @@ def main():
     try:
         # process command line
         args = process_cl_args()
+
+        if args.command == "create":
+            return create_config(args.output, args.glob, args.overwrite, args.febio)
 
         if args.command == "print":
             return print_results(args.results, args.baseline)
