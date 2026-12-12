@@ -13,6 +13,7 @@ def _build_parser():
     parser.add_argument("--category", help="select cases that match a specific category")
     parser.add_argument("--overwrite", action="store_true", help="replace an existing gold standard (requires --record)")
     parser.add_argument("--parallel", type=int, metavar="N", help="run up to N FEBio processes concurrently")
+    parser.add_argument("--recover", action="store_true", help="resume an interrupted suite")
     return parser
 
 def _validate_args(args):

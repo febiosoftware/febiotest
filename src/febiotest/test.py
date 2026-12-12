@@ -8,13 +8,14 @@ from .run import start_case
 from .output import write_test_results
 from .TablePrinter import TablePrinter
 from .statistics import _collect_results, _snapshot_files, _source_path
+from .recovery import RecoveryJournal
 
 def _comparison_path(results_path):
     """Derive the companion report name from the suite results name."""
     return results_path.with_name(results_path.name.removesuffix(".results.json") + ".comparison.txt")
 
 
-def run_test_suite(settings, parallel=None):
+def run_test_suite(settings, parallel=None, recover=False):
     """Run the test suite and report elapsed time."""
     start = time.monotonic()
     try:
@@ -24,9 +25,18 @@ def run_test_suite(settings, parallel=None):
             raise ValueError("Results file and gold standard must have different paths")
         if _comparison_path(results_path).resolve() == gold_path:
             raise FEBioTestError("Comparison report and gold standard must have different paths")
+        recovery_path = Path.cwd() / f"{settings.config_path.stem}.recovery.jsonl"
+        if recovery_path.resolve() == gold_path:
+            raise FEBioTestError("Recovery file and gold standard must have different paths")
         baseline = None if settings.record else load_gold_standard(settings.gold_standard, settings.config_dir)
-        failed_cases, cases_results = run_all_cases(settings, results_path, baseline, parallel)
-        return finalize_results(settings, failed_cases, cases_results, baseline, results_path)
+        journal = RecoveryJournal(recovery_path, settings, recover)
+        try:
+            failed_cases, cases_results = run_all_cases(settings, results_path, baseline, parallel, journal)
+            status = finalize_results(settings, failed_cases, cases_results, baseline, results_path)
+        finally:
+            journal.close()
+        recovery_path.unlink()
+        return status
     finally:
         elapsed = time.monotonic() - start
         print(f"Test suite complete in {elapsed:.2f} seconds")
@@ -75,7 +85,7 @@ def _format_table_row(rules, case, results, baseline=None):
 
     return row
 
-def run_all_cases(settings, results_path, baseline, parallel=None) -> tuple[set, list]:
+def run_all_cases(settings, results_path, baseline, parallel=None, journal=None) -> tuple[set, list]:
     """Run all test cases and collect their results."""
 
     # create the table printer for displaying results
@@ -93,7 +103,7 @@ def run_all_cases(settings, results_path, baseline, parallel=None) -> tuple[set,
     table_printer.print_headers()
 
     return _run_parallel(settings, results_path, baseline, table_printer,
-                         1 if parallel is None else parallel)
+                         1 if parallel is None else parallel, journal)
 
 
 def _validate_case_outputs(settings, results_path, parallel):
@@ -101,6 +111,7 @@ def _validate_case_outputs(settings, results_path, parallel):
     reserved = {
         results_path.resolve(): "results file",
         _comparison_path(results_path).resolve(): "comparison report",
+        results_path.with_name(results_path.name.removesuffix(".results.json") + ".recovery.jsonl").resolve(): "recovery file",
     }
     gold_standard = getattr(settings, "gold_standard", None)
     if gold_standard is not None:
@@ -126,17 +137,25 @@ def _validate_case_outputs(settings, results_path, parallel):
                 )
 
 
-def _run_parallel(settings, results_path, baseline, table_printer, limit):
+def _run_parallel(settings, results_path, baseline, table_printer, limit, journal=None):
     """Run a bounded set of processes and publish each completed case."""
     if type(limit) is not int or limit < 1:
         raise ValueError("parallel process limit must be a positive integer")
     _validate_case_outputs(settings, results_path, parallel=limit > 1)
-    pending = iter(enumerate(settings.cases))
+    recovered = journal.completed if journal else {}
+    pending = iter((i, case) for i, case in enumerate(settings.cases) if i not in recovered)
     active = {}
-    completed = {}
-    failed = set()
+    completed = {i: (settings.cases[i], results) for i, (results, _) in recovered.items()}
+    failed = {settings.cases[i].path for i, (_, success) in recovered.items() if not success}
+
+    for index, (results, _) in recovered.items():
+        case = settings.cases[index]
+        table_printer.print_row(_format_table_row(settings.statistics, case, results, baseline),
+                                _table_colors(settings.statistics, case, results, baseline))
 
     def publish(index, case, results, success):
+        if journal:
+            journal.append(index, results, success)
         if not success:
             failed.add(case.path)
         completed[index] = (case, results)

@@ -17,7 +17,7 @@ def main():
         settings = load_config(args)
 
         # run the test suite and write results
-        return run_test_suite(settings, args.parallel)
+        return run_test_suite(settings, args.parallel, args.recover)
 
     except (FEBioTestError) as error:
         print(f"Unable to run FEBio or process results: {error}", file=sys.stderr)

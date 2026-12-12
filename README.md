@@ -62,6 +62,7 @@ Options:
   Neither filter can be used with `--record`, and `--overwrite` requires it.
 - `--parallel N` runs up to N FEBio processes at once (N must be a positive
   integer). Without this option, cases run one at a time.
+- `--recover` resumes an interrupted run with the same configuration and selection.
 
 For example, `python -m febiotest suite.toml --parallel 4` runs up to four
 cases concurrently. FEBio processes may themselves use multiple threads, so
@@ -75,8 +76,17 @@ also replace `suite.comparison.txt` there. The results file and gold standard mu
 different paths. The process returns a nonzero status for a failed case,
 failure-policy collection error, or failing comparison difference.
 
+During a run, completed cases are flushed to `suite.recovery.jsonl` in the
+working directory. After interruption, rerun the same command with `--recover`
+to reuse recorded cases. The file is removed after the final output is written.
+To start over instead, remove the recovery file. Changes to the TOML file are
+rejected. Use the same command-line options when recovering: overrides and the
+selected case list are not checked, and changing filters can associate saved
+results with the wrong cases.
+The flush does not guarantee survival of a power loss.
+
 Press Ctrl+C during a run to stop the suite. The runner attempts to stop
-active processes it launched directly. Partial results are not saved. If the configured executable is a wrapper script or
+active processes it launched directly. If the configured executable is a wrapper script or
 launcher, any FEBio jobs it started may keep running and need to be stopped
 separately.
 

@@ -6,6 +6,9 @@ from febiotest.cl import _build_parser, _validate_args
 from febiotest.errors import FEBioTestError
 
 class CommandLineTests(unittest.TestCase):
+    def test_recover_option(self):
+        self.assertTrue(_build_parser().parse_args(['suite.toml', '--recover']).recover)
+
     def test_parallel_count(self):
         parser = _build_parser()
         self.assertIsNone(parser.parse_args(["suite.toml"]).parallel)
