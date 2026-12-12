@@ -6,11 +6,12 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from febiotest.test import run_test_suite
+from febiotest.errors import FEBioTestError
 
 
 class SuiteTimerTests(unittest.TestCase):
     def setUp(self):
-        self.settings = SimpleNamespace(record=True, gold_standard=Path.cwd() / "baseline.json")
+        self.settings = SimpleNamespace(record=True, gold_standard=Path.cwd() / "baseline.json", config_path=Path("suite.toml"))
 
     @patch("febiotest.test.time.monotonic", side_effect=[10.0, 12.345])
     @patch("febiotest.test.run_all_cases", return_value=(set(), []))
@@ -20,7 +21,7 @@ class SuiteTimerTests(unittest.TestCase):
         with redirect_stdout(output):
             status = run_test_suite(self.settings)
         self.assertEqual(status, 1)
-        results_path = Path.cwd() / "test_results.json"
+        results_path = Path.cwd() / "suite.results.json"
         run.assert_called_once_with(self.settings, results_path, None, None)
         finalize.assert_called_once_with(self.settings, set(), [], None, results_path)
         self.assertEqual(output.getvalue(), "Test suite complete in 2.35 seconds\n")
@@ -31,14 +32,15 @@ class SuiteTimerTests(unittest.TestCase):
         output = StringIO()
         with redirect_stdout(output), self.assertRaisesRegex(ValueError, "failure"):
             run_test_suite(self.settings)
-        run.assert_called_once_with(self.settings, Path.cwd() / "test_results.json", None, None)
+        run.assert_called_once_with(self.settings, Path.cwd() / "suite.results.json", None, None)
         self.assertEqual(output.getvalue(), "Test suite complete in 1.00 seconds\n")
 
     @patch("febiotest.test.run_all_cases")
     def test_collision_is_rejected_before_running_cases(self, run):
-        self.settings.gold_standard = Path.cwd() / "test_results.json"
-        with redirect_stdout(StringIO()), self.assertRaisesRegex(ValueError, "different paths"):
-            run_test_suite(self.settings)
+        for name in ("suite.results.json", "suite.comparison.txt"):
+            self.settings.gold_standard = Path.cwd() / name
+            with self.subTest(name=name), redirect_stdout(StringIO()), self.assertRaisesRegex((ValueError, FEBioTestError), "different paths"):
+                run_test_suite(self.settings)
         run.assert_not_called()
 
     @patch("febiotest.test.load_gold_standard", return_value={"baseline": "data"})
@@ -50,5 +52,5 @@ class SuiteTimerTests(unittest.TestCase):
         with redirect_stdout(StringIO()):
             self.assertEqual(run_test_suite(self.settings), 0)
         load.assert_called_once_with(self.settings.gold_standard, self.settings.config_dir)
-        run.assert_called_once_with(self.settings, Path.cwd() / "test_results.json", load.return_value, None)
-        finalize.assert_called_once_with(self.settings, set(), [], load.return_value, Path.cwd() / "test_results.json")
+        run.assert_called_once_with(self.settings, Path.cwd() / "suite.results.json", load.return_value, None)
+        finalize.assert_called_once_with(self.settings, set(), [], load.return_value, Path.cwd() / "suite.results.json")

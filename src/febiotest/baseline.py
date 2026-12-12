@@ -13,14 +13,24 @@ def load_gold_standard(path, config_dir):
     
     if not isinstance(baseline, dict) or baseline.get("format_version") != 1 or not isinstance(baseline.get("cases"), list):
         raise ValueError("Invalid or unsupported gold standard format")
+    names = baseline.get("statistics")
+    if (not isinstance(names, list) or any(not isinstance(name, str) or not name.strip() for name in names)
+            or len(set(names)) != len(names)
+            or any(name in {"febio_exit_code", "collection_error", "launch_error"} for name in names)):
+        raise ValueError("Invalid statistics in gold standard")
     cases = {}
     for entry in baseline["cases"]:
-        if not isinstance(entry, dict) or not isinstance(entry.get("input"), str) or not isinstance(entry.get("results"), dict):
+        if (not isinstance(entry, dict) or not isinstance(entry.get("input"), str)
+                or not isinstance(entry.get("results"), list) or len(entry["results"]) != len(names)):
             raise ValueError("Invalid case in gold standard")
         case_path = (config_dir / entry["input"]).resolve()
         if case_path in cases:
             raise ValueError(f"Duplicate case in gold standard: {entry['input']}")
-        cases[case_path] = entry
+        results = {name: value for name, value in zip(names, entry["results"]) if value is not None}
+        for key in ("febio_exit_code", "collection_error", "launch_error"):
+            if key in entry:
+                results[key] = entry[key]
+        cases[case_path] = {**entry, "results": results}
     return cases
 
 

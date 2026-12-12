@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from febiotest.output import write_json, write_test_results
+from febiotest.baseline import load_gold_standard
 from febiotest.types import Case
 
 
@@ -18,14 +19,18 @@ class OutputTests(unittest.TestCase):
                 write_json(path, {'new': 2}, False)
             self.assertEqual(json.loads(path.read_text()), {'old': 1})
             case = Case(Path(directory) / 'a.feb', 'a.feb', 'mechanics')
-            settings = SimpleNamespace(executable='febio', arguments=['-silent'])
-            write_test_results(settings, [(case, {'value': 3})], path, True)
+            settings = SimpleNamespace(executable='febio', arguments=['-silent'], statistics=[{'name': 'value'}, {'name': 'missing'}])
+            write_test_results(settings, [(case, {'value': 3, 'febio_exit_code': 0, 'collection_error': 'missing'})], path, True)
             data = json.loads(path.read_text())
+            self.assertIn('"results": [3, null]', path.read_text())
             self.assertEqual(data['format_version'], 1)
             self.assertTrue(data['created_at'])
             self.assertEqual(data['febio_executable'], 'febio')
             self.assertEqual(data['febio_arguments'], ['-silent'])
-            self.assertEqual(data['cases'], [{'input': 'a.feb', 'category': 'mechanics', 'results': {'value': 3}}])
+            self.assertEqual(data['statistics'], ['value', 'missing'])
+            self.assertEqual(data['cases'], [{'input': 'a.feb', 'category': 'mechanics', 'results': [3, None], 'febio_exit_code': 0, 'collection_error': 'missing'}])
+            loaded = load_gold_standard(path, Path(directory))
+            self.assertEqual(loaded[case.path.resolve()]['results'], {'value': 3, 'febio_exit_code': 0, 'collection_error': 'missing'})
             self.assertEqual(list(Path(directory).iterdir()), [path])
 
     def test_failed_overwrite_preserves_original_and_cleans_temp(self):

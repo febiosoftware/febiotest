@@ -9,18 +9,20 @@ from .output import write_test_results
 from .TablePrinter import TablePrinter
 from .statistics import _collect_results, _snapshot_files, _source_path
 
-COMPARISON_REPORT = "comparison_report.txt"
+def _comparison_path(results_path):
+    """Derive the companion report name from the suite results name."""
+    return results_path.with_name(results_path.name.removesuffix(".results.json") + ".comparison.txt")
 
 
 def run_test_suite(settings, parallel=None):
     """Run the test suite and report elapsed time."""
     start = time.monotonic()
     try:
-        results_path = Path.cwd() / "test_results.json"
+        results_path = Path.cwd() / f"{settings.config_path.stem}.results.json"
         gold_path = settings.gold_standard.resolve()
         if results_path.resolve() == gold_path:
             raise ValueError("Results file and gold standard must have different paths")
-        if results_path.with_name(COMPARISON_REPORT).resolve() == gold_path:
+        if _comparison_path(results_path).resolve() == gold_path:
             raise FEBioTestError("Comparison report and gold standard must have different paths")
         baseline = None if settings.record else load_gold_standard(settings.gold_standard, settings.config_dir)
         failed_cases, cases_results = run_all_cases(settings, results_path, baseline, parallel)
@@ -98,7 +100,7 @@ def _validate_case_outputs(settings, results_path, parallel):
     """Protect runner files and reject shared outputs when cases can overlap."""
     reserved = {
         results_path.resolve(): "results file",
-        results_path.with_name(COMPARISON_REPORT).resolve(): "comparison report",
+        _comparison_path(results_path).resolve(): "comparison report",
     }
     gold_standard = getattr(settings, "gold_standard", None)
     if gold_standard is not None:
@@ -138,8 +140,6 @@ def _run_parallel(settings, results_path, baseline, table_printer, limit):
         if not success:
             failed.add(case.path)
         completed[index] = (case, results)
-        ordered = [completed[i] for i in sorted(completed)]
-        write_test_results(settings, ordered, results_path, overwrite=True)
         table_printer.print_row(_format_table_row(settings.statistics, case, results, baseline),
                                 _table_colors(settings.statistics, case, results, baseline))
 
@@ -190,7 +190,9 @@ def _run_parallel(settings, results_path, baseline, table_printer, limit):
                 process.wait(timeout=1)
             except (OSError, TimeoutExpired) as error:
                 print(f"Unable to clean up {case.identifier}: {error}", file=sys.stderr)
-    return failed, [completed[i] for i in sorted(completed)]
+    ordered = [completed[i] for i in sorted(completed)]
+    write_test_results(settings, ordered, results_path, overwrite=True)
+    return failed, ordered
 
 
 def finalize_results(settings, failed_cases, cases_results, baseline, results_path):
@@ -232,7 +234,7 @@ def finalize_results(settings, failed_cases, cases_results, baseline, results_pa
 
         # write comparison report to file
         failed = bool(failed_cases) or any(failing for failing, _ in differences)
-        report_path = results_path.with_name(COMPARISON_REPORT)
+        report_path = _comparison_path(results_path)
         report_path.write_text("\n".join(report or ["No failure-criterion differences."]) + "\n", encoding="utf-8")
         print(f"Comparison report written to: {report_path}")
 

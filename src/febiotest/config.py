@@ -29,7 +29,12 @@ def _validate_config(config):
     if "statistics" not in config:
         raise FEBioTestError("Missing 'statistics' section in configuration")
    # Validate that the (optional) "fail_on_difference" field for each statistic is a boolean.
+    names = set()
     for rule in config["statistics"]:
+        name = rule.get("name")
+        if not isinstance(name, str) or not name.strip() or name in names or name in {"febio_exit_code", "collection_error", "launch_error"}:
+            raise FEBioTestError("Statistic names must be nonempty, unique, and not reserved diagnostic names")
+        names.add(name)
         if not isinstance(rule.get("rule"), str) or not rule["rule"].strip():
             raise FEBioTestError(f"Statistic {rule.get('name', '<unnamed>')!r}: rule must be a nonempty string")
         if rule["rule"] in ("file_size", "file_pattern") and (not isinstance(rule.get("source"), str) or not rule["source"].strip()):
@@ -162,5 +167,5 @@ def load_config(args):
     # Return the fully constructed settings object.
     arguments = config["febio"].get("args", [])
     return Settings(executable, arguments, task, cases, config["statistics"],
-                    args.record, gold_standard, args.overwrite, config_path.parent, filename_filter, args.category,
+                    args.record, gold_standard, args.overwrite, config_path.parent, filename_filter, args.category, config_path,
                     {name: str(value) for name, value in config.get("environment", {}).items()})

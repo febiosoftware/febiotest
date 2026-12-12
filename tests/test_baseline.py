@@ -15,7 +15,8 @@ class BaselineTests(unittest.TestCase):
             baseline_path = config_dir / "baseline.json"
             baseline_path.write_text(json.dumps({
                 "format_version": 1,
-                "cases": [{"input": "model.feb", "results": {"iterations": 5}}],
+                "statistics": ["iterations", "missing"],
+                "cases": [{"input": "model.feb", "results": [5, None]}],
             }), encoding="utf-8")
             baseline = load_gold_standard(baseline_path, config_dir)
             case = Case((config_dir / "model.feb").resolve(), "model.feb")
@@ -41,7 +42,11 @@ class AdditionalBaselineTests(unittest.TestCase):
             path.write_text('{')
             with self.assertRaises(FEBioTestError):
                 load_gold_standard(path, root)
-            for data in ({'format_version': 2, 'cases': []}, {'format_version': 1, 'cases': [{}]}, {'format_version': 1, 'cases': [{'input': 'a', 'results': {}}, {'input': './a', 'results': {}}]}):
+            for data in ({'format_version': 2, 'cases': []}, {'format_version': 1, 'cases': []},
+                         {'format_version': 1, 'statistics': ['x', 'x'], 'cases': []},
+                         {'format_version': 1, 'statistics': ['x'], 'cases': [{'input': 'a', 'results': []}]},
+                         {'format_version': 1, 'statistics': [], 'cases': [{}]},
+                         {'format_version': 1, 'statistics': [], 'cases': [{'input': 'a', 'results': []}, {'input': './a', 'results': []}]}):
                 path.write_text(json.dumps(data))
                 with self.subTest(data=data), self.assertRaises(ValueError):
                     load_gold_standard(path, root)

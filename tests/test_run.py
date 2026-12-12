@@ -330,14 +330,14 @@ class TaskRunTests(unittest.TestCase):
 class AdditionalRunTests(unittest.TestCase):
     def test_runner_paths_are_reserved_for_serial_and_parallel_cases(self):
         root = Path.cwd()
-        results_path = root / 'test_results.json'
+        results_path = root / 'test_results.results.json'
         gold_standard = root / 'gold.json'
         cases = [Case(root / 'other.feb', 'other.feb'),
-                 Case(root / 'test_results.feb', 'test_results.feb')]
+                 Case(root / 'test_results.results.feb', 'test_results.results.feb')]
         settings = SimpleNamespace(cases=cases, config_dir=root, gold_standard=gold_standard)
         for limit in (1, 2):
             for source, reserved in (('{input.stem}.json', 'results file'),
-                                     ('comparison_report.txt', 'comparison report'),
+                                     ('test_results.comparison.txt', 'comparison report'),
                                      ('gold.json', 'gold standard')):
                 settings.statistics = [{'name': 'size', 'rule': 'file_size', 'source': source}]
                 with (self.subTest(limit=limit, source=source),
@@ -540,9 +540,9 @@ class AdditionalRunTests(unittest.TestCase):
         self.assertEqual(started_before_first_collection, ['a', 'b', 'c'])
         self.assertEqual(collected, ['b', 'c', 'a'])
         self.assertEqual([case for case, _ in results], cases)
-        self.assertEqual([len(snapshot) for snapshot in saved], [1, 2, 3])
+        self.assertEqual(saved, [results])
 
-    def test_case_failures_and_incremental_results(self):
+    def test_case_failures_and_final_results(self):
         cases = [Case(Path(f'{name}.feb'), f'{name}.feb') for name in ('exit', 'collection', 'launch', 'success')]
         settings = SimpleNamespace(cases=cases, statistics=[])
         outcomes = [(SimpleNamespace(poll=lambda: 2), 0), (SimpleNamespace(poll=lambda: 0), 0), OSError('launch failed'), (SimpleNamespace(poll=lambda: 0), 0)]
@@ -552,7 +552,7 @@ class AdditionalRunTests(unittest.TestCase):
             failed, results = run_all_cases(settings, Path('results.json'), None)
         self.assertEqual(failed, {case.path for case in cases[:3]})
         self.assertEqual(results[2][1]['launch_error'], 'launch failed')
-        self.assertEqual(write.call_count, 4)
-        self.assertEqual([len(snapshot) for snapshot in saved], [1, 2, 3, 4])
+        write.assert_called_once()
+        self.assertEqual(saved, [results])
         self.assertEqual(len(results), 4)
 

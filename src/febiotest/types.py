@@ -26,4 +26,5 @@ class Settings:
     config_dir: Path
     filename_filter: re.Pattern | None
     category_filter: str | None
+    config_path: Path
     environment: dict[str, str] = field(default_factory=dict)

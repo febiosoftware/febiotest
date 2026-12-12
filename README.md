@@ -69,15 +69,14 @@ consider the combined CPU and memory demands when choosing N. The
 `OMP_NUM_THREADS` environment setting described below can limit OpenMP threads
 per FEBio process.
 
-The runner writes `test_results.json` in the current working directory as
-cases finish, replacing any existing file. Comparison runs also replace
-`comparison_report.txt` there. The results file and gold standard must be
+For `suite.toml`, the runner writes `suite.results.json` in the current working
+directory after all cases finish, replacing any existing file. Comparison runs
+also replace `suite.comparison.txt` there. The results file and gold standard must be
 different paths. The process returns a nonzero status for a failed case,
 failure-policy collection error, or failing comparison difference.
 
 Press Ctrl+C during a run to stop the suite. The runner attempts to stop
-active processes it launched directly, and results already saved remain in
-`test_results.json`. If the configured executable is a wrapper script or
+active processes it launched directly. Partial results are not saved. If the configured executable is a wrapper script or
 launcher, any FEBio jobs it started may keep running and need to be stopped
 separately.
 
