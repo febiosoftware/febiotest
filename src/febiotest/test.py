@@ -2,13 +2,13 @@ import sys
 import time
 from pathlib import Path
 from subprocess import TimeoutExpired
-from .baseline import compare_case, compare_results, hash_normalization_differs, load_gold_standard
+from .baseline import compare_case, compare_results, load_gold_standard
 from .errors import FEBioTestError
 from .run import start_case
 from .output import write_test_results
-from .TablePrinter import TablePrinter
 from .statistics import _collect_results, _snapshot_files, _source_path
 from .recovery import RecoveryJournal
+from .render import make_table_printer, _format_table_row, _table_colors
 
 def _comparison_path(results_path):
     """Derive the companion report name from the suite results name."""
@@ -48,8 +48,14 @@ def run_test_suite(settings, parallel=None, recover=False):
                 raise FEBioTestError("Recovery file and gold standard must have different paths")
         if results_path == recovery_path.resolve() or _comparison_path(results_path).resolve() == recovery_path.resolve():
             raise FEBioTestError("Results and comparison paths must differ from the recovery file")
+
+        # Load the gold standard baseline if available and not in record mode.
         baseline = load_gold_standard(gold_path, settings.config_dir, settings.statistics) if gold_path is not None and not settings.record else None
+
+        # Initialize the recovery journal for this test suite run.
         journal = RecoveryJournal(recovery_path, settings, recover)
+
+        # Run all test cases and collect their results.
         try:
             failed_cases, cases_results = run_all_cases(settings, results_path, baseline, parallel, journal)
             status = finalize_results(settings, failed_cases, cases_results, baseline, results_path)
@@ -60,80 +66,6 @@ def run_test_suite(settings, parallel=None, recover=False):
     finally:
         elapsed = time.monotonic() - start
         print(f"Test suite complete in {elapsed:.2f} seconds")
-
-
-def _table_colors(rules, case, results, baseline):
-    """Choose colors from the same per-statistic comparison policies as the report."""
-    if baseline is None:
-        return [None] * (len(rules) + 1)
-    expected_case = baseline.get(case.path, {})
-    expected = expected_case.get("results", {})
-    colors = [None]
-    for rule in rules:
-        name = rule["name"]
-        matches = (name in results and name in expected and results[name] == expected[name]
-                   and not hash_normalization_differs(rule, expected_case))
-        colors.append("32" if matches else "31" if rule.get("fail_on_difference", True) else "33")
-    return colors
-
-
-def _format_table_row(rules, case, results, baseline=None):
-    """Formats table rows for display, including differences from the baseline."""
-
-    def format_value(rule, value):
-        if value is None:
-            return "N/A"
-        # Format elapsed time for display without rounding the stored result.
-        if rule.get("rule") == "process_runtime":
-            return f"{value:.2f}"
-        return str(value)
-
-    def display_value(rule, results, expected, expected_case):
-        name = rule["name"]
-        value = results.get(name)
-        if rule.get("rule") == "file_hash":
-            if value is None or (expected is not None and expected.get(name) is None):
-                return "N/A"
-            if expected is not None:
-                return "pass" if value == expected[name] and not hash_normalization_differs(rule, expected_case) else "fail"
-            header = name + ("" if rule.get("fail_on_difference", True) else "*")
-            return str(value)[:max(4, len(header) + 2)]
-        displayed = format_value(rule, value)
-        # Record mode has no baseline; run mode marks missing values as N/A.
-        if expected is not None and (name not in results or name not in expected or value != expected[name]):
-            baseline_value = expected.get(name)
-            if (type(value) is int and type(baseline_value) is int
-                    and rule.get("type") != "float" and rule.get("rule") != "process_runtime"):
-                displayed += f"({value - baseline_value:+d})"
-            else:
-                displayed += f" ({format_value(rule, baseline_value)})"
-        return displayed
-
-    expected_case = {} if baseline is None else baseline.get(case.path, {})
-    expected = None if baseline is None else expected_case.get("results", {})
-    row = [case.path.stem, *(display_value(rule, results, expected, expected_case) for rule in rules)]
-
-    return row
-
-def make_table_printer(statistics, cases):
-    """Create the table shared by live runs and saved results."""
-    table_printer = TablePrinter(num_columns=len(statistics) + 1)
-    table_printer.set_color_enabled(True)
-    table_printer.set_alignments(["left"] + ["right"] * len(statistics))
-    headers = ["File", *(rule["name"] + ("" if rule.get("fail_on_difference", True) else "*") for rule in statistics)]
-    table_printer.set_headers(headers)
-    for index, rule in enumerate(statistics, 1):
-        if rule.get("rule") == "file_hash":
-            table_printer.set_column_width(index, max(4, table_printer.widths[index]))
-
-    # Determine the width of the file column for displaying results by finding the longest case filename stem.
-    file_width = max((len(case.path.stem) for case in cases), default=len("File"))
-    table_printer.set_column_width(0, file_width)
-
-    # Print and flush the heading before the first FEBio process starts.
-    table_printer.print_headers()
-    return table_printer
-
 
 def run_all_cases(settings, results_path, baseline, parallel=None, journal=None) -> tuple[set, list]:
     """Run all test cases and collect their results."""

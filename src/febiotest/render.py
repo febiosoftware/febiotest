@@ -1,11 +1,82 @@
 """Render saved results without running FEBio."""
 from pathlib import Path
-
 from .baseline import load_results, validate_statistic_coverage
 from .errors import FEBioTestError
-from .test import _format_table_row, _table_colors, make_table_printer
 from .types import Case
+from .TablePrinter import TablePrinter
+from .baseline import hash_normalization_differs
 
+def _table_colors(rules, case, results, baseline):
+    """Choose colors from the same per-statistic comparison policies as the report."""
+    if baseline is None:
+        return [None] * (len(rules) + 1)
+    expected_case = baseline.get(case.path, {})
+    expected = expected_case.get("results", {})
+    colors = [None]
+    for rule in rules:
+        name = rule["name"]
+        matches = (name in results and name in expected and results[name] == expected[name]
+                   and not hash_normalization_differs(rule, expected_case))
+        colors.append("32" if matches else "31" if rule.get("fail_on_difference", True) else "33")
+    return colors
+
+
+def _format_table_row(rules, case, results, baseline=None):
+    """Formats table rows for display, including differences from the baseline."""
+
+    def format_value(rule, value):
+        if value is None:
+            return "N/A"
+        # Format elapsed time for display without rounding the stored result.
+        if rule.get("rule") == "process_runtime":
+            return f"{value:.2f}"
+        return str(value)
+
+    def display_value(rule, results, expected, expected_case):
+        name = rule["name"]
+        value = results.get(name)
+        if rule.get("rule") == "file_hash":
+            if value is None or (expected is not None and expected.get(name) is None):
+                return "N/A"
+            if expected is not None:
+                return "pass" if value == expected[name] and not hash_normalization_differs(rule, expected_case) else "fail"
+            header = name + ("" if rule.get("fail_on_difference", True) else "*")
+            return str(value)[:max(4, len(header) + 2)]
+        displayed = format_value(rule, value)
+        # Record mode has no baseline; run mode marks missing values as N/A.
+        if expected is not None and (name not in results or name not in expected or value != expected[name]):
+            baseline_value = expected.get(name)
+            if (type(value) is int and type(baseline_value) is int
+                    and rule.get("type") != "float" and rule.get("rule") != "process_runtime"):
+                displayed += f"({value - baseline_value:+d})"
+            else:
+                displayed += f" ({format_value(rule, baseline_value)})"
+        return displayed
+
+    expected_case = {} if baseline is None else baseline.get(case.path, {})
+    expected = None if baseline is None else expected_case.get("results", {})
+    row = [case.path.stem, *(display_value(rule, results, expected, expected_case) for rule in rules)]
+
+    return row
+
+def make_table_printer(statistics, cases):
+    """Create the table shared by live runs and saved results."""
+    table_printer = TablePrinter(num_columns=len(statistics) + 1)
+    table_printer.set_color_enabled(True)
+    table_printer.set_alignments(["left"] + ["right"] * len(statistics))
+    headers = ["File", *(rule["name"] + ("" if rule.get("fail_on_difference", True) else "*") for rule in statistics)]
+    table_printer.set_headers(headers)
+    for index, rule in enumerate(statistics, 1):
+        if rule.get("rule") == "file_hash":
+            table_printer.set_column_width(index, max(4, table_printer.widths[index]))
+
+    # Determine the width of the file column for displaying results by finding the longest case filename stem.
+    file_width = max((len(case.path.stem) for case in cases), default=len("File"))
+    table_printer.set_column_width(0, file_width)
+
+    # Print and flush the heading before the first FEBio process starts.
+    table_printer.print_headers()
+    return table_printer
 
 def print_results(results_path, baseline_path=None):
     """Print the saved cases and, optionally, their baseline differences."""

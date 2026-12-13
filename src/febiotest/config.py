@@ -28,7 +28,7 @@ def _validate_config(config):
         raise FEBioTestError("Missing 'cases' section in configuration")
     if "statistics" not in config:
         raise FEBioTestError("Missing 'statistics' section in configuration")
-   # Validate that the (optional) "fail_on_difference" field for each statistic is a boolean.
+    # Validate the rule for each statistic
     names = set()
     for rule in config["statistics"]:
         name = rule.get("name")
@@ -59,10 +59,15 @@ def _validate_config(config):
         raise FEBioTestError("environment must be a table of valid variable names and string or integer values")
 
 def _extract_cases(config, config_path, args):
+    """Extract and validate test cases from the configuration."""
     cases = []
     identifiers = set()
     # see if we have a task
     task = config["febio"].get("task")
+    if task is not None and (not isinstance(task, str) or not task.strip()):
+        raise FEBioTestError("febio.task must be a nonempty string if specified")
+
+    # Iterate over each group of test cases in the configuration.
     for group in config.get("cases", []):
 
         # Validate the category field for the current group.
@@ -100,7 +105,7 @@ def _extract_cases(config, config_path, args):
                 raise FEBioTestError(f"case options for {category!r} must be a nonempty path if specified")
             options = (config_path.parent / options).resolve() if options is not None else None
 
-            # Determine the log file path based on the task and options.
+            # Determine the log file path based on the task and options file.
             # If an options file is present, FEBio uses the options file name to determine the log file name.
             # Otherwise, the log file is based on the FEBio input file name.
             log_path = None
@@ -116,7 +121,7 @@ def _extract_cases(config, config_path, args):
 def load_config(args):
     """Process project configuration file."""
 
-    # First, check the filter argument for validity. 
+    # First, check the command line filter argument for validity. 
     # We do this first so any invalid filter is caught before processing the configuration file.
     filename_filter = _compile_filter(args.filter)
 

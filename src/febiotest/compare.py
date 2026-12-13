@@ -7,6 +7,7 @@ from .test import _comparison_path, write_comparison_report
 
 
 def compare_saved_results(results_path, baseline_path):
+    """Compare saved results against a baseline and generate a comparison report."""
     report_path = _comparison_path(results_path)
     try:
         for source in (results_path, baseline_path):

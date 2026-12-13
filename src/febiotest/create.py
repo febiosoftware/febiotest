@@ -1,13 +1,10 @@
-"""Create a minimal draft suite configuration."""
-
 import json
 import os
 from pathlib import Path
-
 from .errors import FEBioTestError
 
-
 def create_config(output, pattern, overwrite=False, febio=None):
+    """Create a minimal draft suite configuration."""
     output = Path(output)
     try:
         files = sorted(path for path in Path.cwd().glob(pattern) if path.is_file())
