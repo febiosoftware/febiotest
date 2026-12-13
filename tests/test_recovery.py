@@ -68,7 +68,8 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(start.call_args.args[1], self.settings.cases[1])
         self.assertEqual(failed, {self.settings.cases[2].path})
         self.assertEqual([case for case, _ in results], self.settings.cases)
-        rows = [line.strip() for line in output.getvalue().splitlines() if line.strip() in {'0', '1', '2'}]
+        rows = [line.split('|')[0].strip() for line in output.getvalue().splitlines()
+                if '|' in line and line.split('|')[0].strip() in {'0', '1', '2'}]
         self.assertEqual(rows, ['2', '0', '1'])
         write.assert_called_once()
         journal.close()

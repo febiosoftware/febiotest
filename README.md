@@ -89,6 +89,9 @@ and resolve relative to the generated file. Input paths are also relative to
 the output file. Configure an executable as above and review the draft before
 running it.
 
+A suite without statistics can run cases and produce FEBio output files. Recording
+or comparing a baseline requires at least one configured statistic.
+
 ## Running a suite
 
 Once a test suite configuration file is created, run the suite from your
@@ -142,8 +145,10 @@ failure-policy collection error, or failing comparison difference.
 A baseline must contain every statistic named in the suite configuration or saved results being compared. Extra baseline statistics are allowed and ignored. This is checked before running the suite, printing a comparison, or writing a comparison report.
 
 The printed table has one row per case. `File` is the input filename without
-its extension; each remaining column is a configured statistic, named by its
-header. With a baseline, a different integer value shows its signed difference
+its extension. `Status` follows it and shows `normal` for exit code zero,
+`error` for a nonzero exit code, `fail` if FEBio could not launch, and `N/A`
+when no exit code or launch error is available.
+Remaining columns are configured statistics, named by their headers. With a baseline, a different integer value shows its signed difference
 in parentheses; other different values show the baseline value in parentheses.
 `N/A` indicates a missing value. Hash columns show `pass` or `fail` when both
 hashes are available, and a shortened digest when there is no baseline.
@@ -151,17 +156,18 @@ hashes are available, and a shortened digest when there is no baseline.
 For example, a comparison might print:
 
 ```text
-File |   iterations |   runtime*
------|--------------|--------------
-one  |           10 |   1.30 (1.20)
-two  |       17(+2) |         2.00
+File | Status |   iterations |   runtime*
+-----|--------|--------------|--------------
+one  | normal |           10 |   1.30 (1.20)
+two  | normal |       17(+2) |         2.00
 ```
 
 Here, `one` took 1.30 seconds compared with 1.20 in the baseline, and `two`
 used 17 iterations, two more than its baseline. Runtime differences do not
 fail the comparison because that column is marked with an asterisk.
 
-With a baseline, green marks matching values, red marks differences or missing
+When color is supported, status is green for `normal` and red otherwise.
+With a baseline, green marks matching statistic values, red marks differences or missing
 values that count as failures, and yellow marks differences or missing values
 that do not. An asterisk (`*`) in a statistic header means its
 `fail_on_difference` setting is `false`, so differences in that column do not

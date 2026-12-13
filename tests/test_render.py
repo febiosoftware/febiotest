@@ -11,6 +11,18 @@ from febiotest.render import print_results
 
 
 class PrintResultsTests(unittest.TestCase):
+    def test_saved_launch_failure_and_missing_exit_code(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'results.json'
+            path.write_text(json.dumps({'format_version': 1, 'statistics': [], 'cases': [
+                {'input': 'failed.feb', 'results': [], 'febio_exit_code': None, 'launch_error': 'failed to launch'},
+                {'input': 'missing.feb', 'results': []}]}), encoding='utf-8')
+            with redirect_stdout(StringIO()) as output, redirect_stderr(StringIO()):
+                self.assertEqual(print_results(path), 0)
+            rows = [line.split('|') for line in output.getvalue().splitlines() if '|' in line]
+            self.assertEqual([(row[0].strip(), row[1].strip()) for row in rows[2:]],
+                             [('failed', 'fail'), ('missing', 'N/A')])
+
     def test_print_and_baseline_by_identifier_and_statistic_name(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

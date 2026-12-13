@@ -27,8 +27,8 @@ class BaselineTests(unittest.TestCase):
             differences = compare_results(settings, [(case, results)], baseline)
             self.assertTrue(differences[0][0])
             self.assertIn('normalize=False', differences[0][1])
-            self.assertEqual(_format_table_row(rules, case, results, baseline), ['a', 'fail'])
-            self.assertEqual(_table_colors(rules, case, results, baseline), [None, '31'])
+            self.assertEqual(_format_table_row(rules, case, results, baseline), ['a', 'N/A', 'fail'])
+            self.assertEqual(_table_colors(rules, case, results, baseline), [None, '31', '31'])
 
     def test_load_and_compare_baseline(self):
         with tempfile.TemporaryDirectory() as directory:

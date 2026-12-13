@@ -84,11 +84,18 @@ class ConfigTests(unittest.TestCase):
 
     def test_missing_required_sections(self):
         from febiotest.config import _validate_config
-        for section in ('cases', 'statistics'):
+        for section in ('cases',):
             config = {'febio': {}, 'cases': [], 'statistics': []}
             del config[section]
             with self.subTest(section=section), self.assertRaisesRegex(FEBioTestError, f"Missing '{section}' section"):
                 _validate_config(config)
+
+    def test_cases_only_suite_and_baseline_restrictions(self):
+        self.config_path.write_text(VALID_CONFIG.split('[[statistics]]')[0], encoding='utf-8')
+        self.assertEqual(self.load().statistics, [])
+        for option in ('record', 'baseline'):
+            with self.subTest(option=option), self.assertRaisesRegex(FEBioTestError, 'requires at least one statistic'):
+                self.load(**{option: self.directory / 'gold.json'})
 
     def test_febio_section_is_optional(self):
         self.config_path.write_text(VALID_CONFIG.replace('[febio]\nargs = ["-silent"]\n', ''), encoding='utf-8')

@@ -61,12 +61,10 @@ def _validate_config(config):
     """Validate the structure and contents of the configuration."""
     if "cases" not in config:
         raise FEBioTestError("Missing 'cases' section in configuration")
-    if "statistics" not in config:
-        raise FEBioTestError("Missing 'statistics' section in configuration")
     _check_suite_options(config)
     # Validate the rule for each statistic
     names = set()
-    for rule in config["statistics"]:
+    for rule in config.get("statistics", []):
         name = rule.get("name")
         if not isinstance(name, str) or not name.strip() or name in names or name in {"febio_exit_code", "collection_error", "launch_error"}:
             raise FEBioTestError("Statistic names must be nonempty, unique, and not reserved diagnostic names")
@@ -170,6 +168,8 @@ def load_config(args):
 
     # Now that we've read in the configuration, let's do some validation
     _validate_config(config)
+    if not config.get("statistics") and (args.record or args.baseline):
+        raise FEBioTestError("Recording or comparing a baseline requires at least one statistic")
  
     executable, configuration = select_executable(args.febio)
     if configuration:
@@ -204,6 +204,6 @@ def load_config(args):
 
     # Return the fully constructed settings object.
     arguments = config.get("febio", {}).get("args", [])
-    return Settings(executable, arguments, task, cases, config["statistics"],
+    return Settings(executable, arguments, task, cases, config.get("statistics", []),
                     args.record, gold_standard, args.overwrite, config_path.parent, filename_filter, args.category, config_path,
                     {name: str(value) for name, value in config.get("environment", {}).items()}, args.output, configuration)

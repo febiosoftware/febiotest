@@ -6,13 +6,19 @@ from .types import Case
 from .TablePrinter import TablePrinter
 from .baseline import hash_normalization_differs
 
+def _status(results):
+    exit_code = results.get("febio_exit_code")
+    return ("fail" if "launch_error" in results else
+            "N/A" if exit_code is None else "normal" if exit_code == 0 else "error")
+
 def _table_colors(rules, case, results, baseline):
     """Choose colors from the same per-statistic comparison policies as the report."""
+    status_color = "32" if _status(results) == "normal" else "31"
     if baseline is None:
-        return [None] * (len(rules) + 1)
+        return [None, status_color] + [None] * len(rules)
     expected_case = baseline.get(case.path, {})
     expected = expected_case.get("results", {})
-    colors = [None]
+    colors = [None, status_color]
     for rule in rules:
         name = rule["name"]
         matches = (name in results and name in expected and results[name] == expected[name]
@@ -55,18 +61,18 @@ def _format_table_row(rules, case, results, baseline=None):
 
     expected_case = {} if baseline is None else baseline.get(case.path, {})
     expected = None if baseline is None else expected_case.get("results", {})
-    row = [case.path.stem, *(display_value(rule, results, expected, expected_case) for rule in rules)]
+    row = [case.path.stem, _status(results), *(display_value(rule, results, expected, expected_case) for rule in rules)]
 
     return row
 
 def make_table_printer(statistics, cases):
     """Create the table shared by live runs and saved results."""
-    table_printer = TablePrinter(num_columns=len(statistics) + 1)
+    table_printer = TablePrinter(num_columns=len(statistics) + 2)
     table_printer.set_color_enabled(True)
-    table_printer.set_alignments(["left"] + ["right"] * len(statistics))
-    headers = ["File", *(rule["name"] + ("" if rule.get("fail_on_difference", True) else "*") for rule in statistics)]
+    table_printer.set_alignments(["left", "right"] + ["right"] * len(statistics))
+    headers = ["File", "Status", *(rule["name"] + ("" if rule.get("fail_on_difference", True) else "*") for rule in statistics)]
     table_printer.set_headers(headers)
-    for index, rule in enumerate(statistics, 1):
+    for index, rule in enumerate(statistics, 2):
         if rule.get("rule") == "file_hash":
             table_printer.set_column_width(index, max(4, table_printer.widths[index]))
 

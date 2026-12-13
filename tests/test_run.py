@@ -301,7 +301,7 @@ class TaskRunTests(unittest.TestCase):
         results = {"up": 105, "down": 101, "same": 10, "size": 42}
         baseline = {self.case.path: {"results": {"up": 102, "down": 102, "same": 10, "size": 50}}}
         self.assertEqual(_format_table_row(rules, self.case, results, baseline),
-                         ["model", "105(+3)", "101(-1)", "10", "42(-8)"])
+                         ["model", "N/A", "105(+3)", "101(-1)", "10", "42(-8)"])
 
     def test_table_preserves_missing_float_and_record_displays(self):
         rules = [{"name": "missing", "type": "integer"}, {"name": "new", "type": "integer"},
@@ -309,8 +309,8 @@ class TaskRunTests(unittest.TestCase):
         results = {"new": 2, "float": 1.5}
         baseline = {self.case.path: {"results": {"missing": 3, "float": 1.0}}}
         self.assertEqual(_format_table_row(rules, self.case, results, baseline),
-                         ["model", "N/A (3)", "2 (N/A)", "1.5 (1.0)"])
-        self.assertEqual(_format_table_row(rules, self.case, results), ["model", "N/A", "2", "1.5"])
+                         ["model", "N/A", "N/A (3)", "2 (N/A)", "1.5 (1.0)"])
+        self.assertEqual(_format_table_row(rules, self.case, results), ["model", "N/A", "N/A", "2", "1.5"])
 
     def test_table_colors_follow_comparison_policy(self):
         rules = [{"name": "match"}, {"name": "failure"},
@@ -320,21 +320,32 @@ class TaskRunTests(unittest.TestCase):
         baseline = {self.case.path: {"results": {"match": 1, "failure": 1, "warning": 1,
                                                  "missing": 1, "optional_missing": 1}}}
         self.assertEqual(_table_colors(rules, self.case, results, baseline),
-                         [None, "32", "31", "33", "31", "33"])
-        self.assertEqual(_table_colors(rules, self.case, results, None), [None] * 6)
+                         [None, "31", "32", "31", "33", "31", "33"])
+        self.assertEqual(_table_colors(rules, self.case, results, None), [None, "31"] + [None] * 5)
         self.assertEqual(_table_colors(rules, self.case, results, {}),
-                         [None, "31", "31", "33", "31", "33"])
+                         [None, "31", "31", "31", "33", "31", "33"])
 
     def test_hash_table_display(self):
         rule = {'name': 'h', 'rule': 'file_hash'}
         digest = 'a' * 64
         results = {'h': digest}
-        self.assertEqual(_format_table_row([rule], self.case, results), ['model', 'aaaa'])
+        self.assertEqual(_format_table_row([rule], self.case, results), ['model', 'N/A', 'aaaa'])
         for expected, display in ((digest, 'pass'), ('b' * 64, 'fail')):
             baseline = {self.case.path: {'results': {'h': expected}}}
-            self.assertEqual(_format_table_row([rule], self.case, results, baseline), ['model', display])
-        self.assertEqual(_format_table_row([rule], self.case, results, {}), ['model', 'N/A'])
-        self.assertEqual(_format_table_row([rule], self.case, {}, {self.case.path: {'results': results}}), ['model', 'N/A'])
+            self.assertEqual(_format_table_row([rule], self.case, results, baseline), ['model', 'N/A', display])
+        self.assertEqual(_format_table_row([rule], self.case, results, {}), ['model', 'N/A', 'N/A'])
+        self.assertEqual(_format_table_row([rule], self.case, {}, {self.case.path: {'results': results}}), ['model', 'N/A', 'N/A'])
+
+    def test_termination_column(self):
+        for code, expected in ((0, 'normal'), (1, 'error'), (2, 'error'), (None, 'N/A')):
+            with self.subTest(code=code):
+                self.assertEqual(_format_table_row([], self.case, {'febio_exit_code': code}), ['model', expected])
+                self.assertEqual(_table_colors([], self.case, {'febio_exit_code': code}, None),
+                                 [None, '32' if code == 0 else '31'])
+        self.assertEqual(_format_table_row([], self.case, {'febio_exit_code': None, 'launch_error': 'failed'}),
+                         ['model', 'fail'])
+        self.assertEqual(_format_table_row([], self.case, {}), ['model', 'N/A'])
+        self.assertEqual(_table_colors([], self.case, {'launch_error': 'failed'}, None), [None, '31'])
 
 
 
