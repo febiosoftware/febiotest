@@ -22,7 +22,7 @@ def main():
             return config_command(args)
 
         if args.command == "create":
-            return create_config(args.output, args.glob, args.overwrite)
+            return create_config(args.output, args.glob, args.overwrite, args.template)
         if args.command == "print":
             return print_results(args.results, args.baseline)
         if args.command == "compare":

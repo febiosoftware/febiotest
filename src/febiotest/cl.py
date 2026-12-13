@@ -10,6 +10,7 @@ def _build_parser():
     create = commands.add_parser("create", help="create a draft suite configuration")
     create.add_argument("output", type=Path, help="path to the TOML file to create")
     create.add_argument("--glob", default="*.feb", help="file search pattern (default: *.feb)")
+    create.add_argument("--template", help="built-in template name or path to a TOML template")
     create.add_argument("--overwrite", action="store_true", help="replace an existing output file")
     run = commands.add_parser("run", help="run a test suite", description="Run a FEBio test suite.")
     run.add_argument("config", type=Path, help="path to the configuration file")

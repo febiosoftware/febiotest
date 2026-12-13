@@ -29,7 +29,7 @@ python -m pip uninstall febiotest
 ```
 
 Uninstalling an editable installation does not delete the source repository.
-Pip also installs the `platformdirs` dependency.
+Pip also installs the `platformdirs` and `tomlkit` dependencies.
 
 ## Configuring FEBio executables
 
@@ -72,27 +72,38 @@ A draft configuration can be created from FEBio files in the current directory:
 ```powershell
 python -m febiotest create suite.toml
 python -m febiotest create suite.toml --glob "co*.feb"
+python -m febiotest create suite.toml --template default
+python -m febiotest create suite.toml --template ./custom.toml
 ```
 
 The output file must not already exist unless `--overwrite` is supplied. The default glob is `*.feb`; the
 optional glob replaces it. The command reports an error if no files match.
-Configure an executable as above and add statistics to the draft before
-running it, as described below. Input paths are relative to the output file.
+Without `--template`, the draft contains only a `[[cases]]` section. Select the
+installed `default` template to include statistics, select another installed
+template by its extensionless name, or supply a path to a TOML template. A name with an
+extension or path separator is treated as a file path relative to the current
+directory (unless absolute). Use `./name` for an extensionless local file.
+All template cases are replaced by the discovered files; other settings and
+comments are retained. Relative paths in those settings are copied unchanged
+and resolve relative to the generated file. Input paths are also relative to
+the output file. Configure an executable as above and review the draft before
+running it.
 
 ## Running a suite
 
-A FEBio executable is required. Create a suite configuration as described
-below, using paths to your models. Then run the suite from your
+Once a test suite configuration file is created, run the suite from your
 chosen working directory, replacing `path/to/suite.toml` with your
 configuration path:
 
 ```powershell
+python -m febiotest run path/to/suite.toml
 python -m febiotest run path/to/suite.toml --record gold_standard.json
 python -m febiotest run path/to/suite.toml --baseline gold_standard.json
 ```
 
-The first command runs the full suite and records its gold standard. Review
-that file before using it as the reference for later runs. The second command
+The first command runs the full suite and produces a results file. 
+The second command runs the full suite as well but also records its gold standard. Review
+that file before using it as the reference for later runs. The third command
 compares current results against it. `--record` refuses to overwrite an existing
 gold standard; use `--record gold_standard.json --overwrite` when intentionally replacing it.
 Recording is refused if a case fails or any configured statistic cannot be

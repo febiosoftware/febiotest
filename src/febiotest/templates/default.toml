@@ -1,0 +1,32 @@
+[[statistics]]
+name = "time steps"
+rule = "file_pattern"
+source = "{log}"
+pattern = 'Number of time steps completed.*:\s*(?VALUE)'
+type = "integer"
+
+[[statistics]]
+name = "iterations"
+rule = "file_pattern"
+source = "{log}"
+pattern = 'Total number of equilibrium iterations.*:\s*(?VALUE)'
+type = "integer"
+
+[[statistics]]
+name = "rhs evals"
+rule = "file_pattern"
+source = "{log}"
+pattern = 'Total number of right hand evaluations.*:\s*(?VALUE)'
+type = "integer"
+
+[[statistics]]
+name = "reforms"
+rule = "file_pattern"
+source = "{log}"
+pattern = 'Total number of stiffness reformations.*:\s*(?VALUE)'
+type = "integer"
+
+[[statistics]]
+name = "runtime"
+rule = "process_runtime"
+fail_on_difference = false
