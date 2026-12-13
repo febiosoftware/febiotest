@@ -4,6 +4,25 @@
 them with a recorded gold standard. A suite is described by a shareable TOML
 setup file; FEBio executable locations can be configured separately per user.
 
+## Table of contents
+
+- [Installation](#installation)
+- [Configuring FEBio executables](#configuring-febio-executables)
+- [Creating a suite configuration](#creating-a-suite-configuration)
+- [Running a suite](#running-a-suite)
+- [Merging saved results into a gold standard](#merging-saved-results-into-a-gold-standard)
+- [Printing saved results](#printing-saved-results)
+- [Comparing saved results](#comparing-saved-results)
+- [Recovering an interrupted run](#recovering-an-interrupted-run)
+- [Suite configuration details](#suite-configuration-details)
+  - [Environment variables](#environment-variables)
+  - [Tasks and options](#tasks-and-options)
+  - [Statistics](#statistics)
+    - [file_size](#file_size)
+    - [file_hash](#file_hash)
+    - [file_pattern](#file_pattern)
+    - [process_runtime](#process_runtime)
+
 ## Installation
 
 Python 3.11 or newer is required. From the repository root, install the package
@@ -257,7 +276,7 @@ active processes it launched directly. If the configured executable is a wrapper
 launcher, any FEBio jobs it started may keep running and need to be stopped
 separately.
 
-## Configuration
+## Suite configuration details
 
 A minimal suite might look like this. Replace the example paths with paths to
 your own models:
@@ -344,48 +363,13 @@ Each `[[statistics]]` entry has a `name` and `rule`. Supported rules are:
 | `file_hash` | SHA-256 digest of the file specified by `source`. Requires boolean `normalize`. |
 | `process_runtime` | Seconds from launch until the runner observes exit, rounded to two decimal places. |
 
-For other output files, `file_size`, `file_pattern`, and `file_hash` take an explicit `source`
-path. The path can contain `{input.stem}` for the input filename without its
+Rules that collect statistics from output files will define the `source` field (e.g. `file_size`, `file_pattern`, 
+and `file_hash`) that points to the path of the output file. Special macros can be used to reference files whose file name 
+depends on the case. The path can contain `{input.stem}` for the input filename without its
 final extension, or `{log.stem}` for the log filename without its final
 extension. The log name is derived from the options file for a task with
 options, and from the input file otherwise. Use `{log}` for the complete
-resolved log path, including its directory and extension:
-
-```toml
-[[statistics]]
-name = "results size"
-rule = "file_size"
-source = "results/{input.stem}.csv"
-
-[[statistics]]
-name = "log size"
-rule = "file_size"
-source = "{log}"
-
-[[statistics]]
-name = "objective"
-rule = "file_pattern"
-source = "results/{input.stem}.txt"
-pattern = 'Objective:\s*(?VALUE)'
-type = "float"
-
-[[statistics]]
-name = "output hash"
-rule = "file_hash"
-source = "results/{input.stem}.txt"
-normalize = true
-```
-
-For `file_hash`, `normalize = true` replaces CRLF with LF before hashing, which
-avoids differences caused by Windows and Unix line endings. Lone CR and LF bytes
-are preserved. Use `normalize = false` to hash exact bytes, including for binary
-files. The full 64-character hexadecimal digest is saved in results and gold
-standards. Without a baseline the table displays the prefix that fits the column;
-with a baseline it displays `pass` or `fail`, or `N/A` if either hash is missing.
-Failure-criterion hash differences in the comparison report include both full
-digests. As with other statistics, non-failing differences are omitted from that
-report. Different normalization settings are treated as a difference even when
-the digests match; the report includes both settings and full digests.
+resolved log path, including its directory and extension.
 
 Relative source paths are resolved from the configuration file's directory;
 absolute paths are also supported. For example, an input named `models/a.feb`
@@ -399,17 +383,52 @@ Serial and parallel runs both reject case outputs that use a runner report or
 the baseline or recorded gold standard path. Check any additional outputs created by the models
 and tasks for conflicts.
 
-The runner polls for process exit, so runtime includes any delay before the
-next check.
-
-`fail_on_difference` defaults to `true`. Set it to `false` for a statistic
-whose differences should be displayed without failing the comparison; those
-columns are marked with `*`. Values are compared exactly. A missing or
+Each rule can decide whether the test case is considered failed if the statistic differs 
+from the baseline by setting the `fail_on_difference` field. This field defaults to `true`. 
+Set it to `false` for a statistic whose differences should be displayed without failing 
+the comparison; those columns are marked with `*`. Values are compared exactly. A missing or
 unchanged required output file causes a collection error, preventing a stale
 log, plot, or configured file from being treated as current output. FEBio exit codes also affect
 the run status.
 
-## Pattern statistics
+#### `file_size`
+
+`file_size` collects the size in bytes of the file specified by `source`:
+
+```toml
+[[statistics]]
+name = "results size"
+rule = "file_size"
+source = "results/{input.stem}.csv"
+```
+
+Use `source = "{log}"` to measure the log file instead or see above for more details on how to reference FEBio output files.
+
+#### `file_hash`
+
+`file_hash` collects the SHA-256 digest of the file specified by `source`:
+
+```toml
+[[statistics]]
+name = "output hash"
+rule = "file_hash"
+source = "results/{input.stem}.txt"
+normalize = true
+```
+
+The required `normalize` setting controls line endings. `normalize = true`
+replaces CRLF with LF before hashing, avoiding differences caused by Windows and
+Unix line endings. Lone CR and LF bytes are preserved. Use `normalize = false`
+to hash exact bytes, including for binary files. The full 64-character hexadecimal
+digest is saved in results and gold standards. Without a baseline the table
+displays the prefix that fits the column; with a baseline it displays `pass` or
+`fail`, or `N/A` if either hash is missing. Failure-criterion hash differences
+in the comparison report include both full digests. As with other statistics,
+non-failing differences are omitted from that report. Different normalization
+settings are treated as a difference even when the digests match; the report
+includes both settings and full digests.
+
+#### `file_pattern`
 
 `file_pattern` statistics can use `(?VALUE)` for a numeric capture, with `type`
 set to `integer` or `float`. For example:
@@ -446,3 +465,16 @@ occurrence = "last"
 This expects the exact `Data = solution_norm` line immediately followed by a
 line starting with `0 ` and containing the value. Text file line endings are
 normalized before matching.
+
+#### `process_runtime`
+
+`process_runtime` collects the seconds from launch until the runner observes
+process exit, rounded to two decimal places. The runner polls for process exit,
+so runtime includes any delay before the next check.
+
+```toml
+[[statistics]]
+name = "runtime (sec)"
+rule = "process_runtime"
+fail_on_difference = false
+```
