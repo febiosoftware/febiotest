@@ -4,6 +4,7 @@ from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from febiotest.config import load_config
 from febiotest.errors import FEBioTestError
@@ -11,7 +12,6 @@ from febiotest.errors import FEBioTestError
 
 VALID_CONFIG = '''
 [febio]
-executable = "febio"
 args = ["-silent"]
 
 [[cases]]
@@ -45,6 +45,11 @@ class ConfigTests(unittest.TestCase):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp_dir.cleanup)
         self.directory = Path(self.temp_dir.name).resolve()
+        user_config = patch('febiotest.user_config.config_path', return_value=self.directory / 'user.toml')
+        user_config.start()
+        self.addCleanup(user_config.stop)
+        from febiotest.user_config import write_user_config
+        write_user_config({'default': 'febio'}, 'default')
         self.config_path = self.directory / "suite.toml"
         self.config_path.write_text(VALID_CONFIG, encoding="utf-8")
 
@@ -79,15 +84,56 @@ class ConfigTests(unittest.TestCase):
 
     def test_missing_required_sections(self):
         from febiotest.config import _validate_config
-        for section in ('febio', 'cases', 'statistics'):
+        for section in ('cases', 'statistics'):
             config = {'febio': {}, 'cases': [], 'statistics': []}
             del config[section]
             with self.subTest(section=section), self.assertRaisesRegex(FEBioTestError, f"Missing '{section}' section"):
                 _validate_config(config)
 
+    def test_febio_section_is_optional(self):
+        self.config_path.write_text(VALID_CONFIG.replace('[febio]\nargs = ["-silent"]\n', ''), encoding='utf-8')
+        settings = self.load()
+        self.assertEqual((settings.executable, settings.arguments, settings.task), ('febio', [], None))
+        self.assertEqual(self.load(febio='other-febio').executable, 'other-febio')
+        from febiotest.user_config import write_user_config
+        write_user_config({}, None)
+        with self.assertRaisesRegex(FEBioTestError, 'No FEBio executable selected'):
+            self.load()
+
+    def test_febio_section_must_be_a_table(self):
+        self.config_path.write_text(VALID_CONFIG.replace('[febio]\nargs = ["-silent"]', 'febio = "invalid"'), encoding='utf-8')
+        with self.assertRaisesRegex(FEBioTestError, 'febio must be a table'):
+            self.load()
+
+    def test_unrecognized_options_report_location_before_filtering(self):
+        variants = [
+            ('typo = true\n' + VALID_CONFIG, "suite.*typo"),
+            (VALID_CONFIG.replace('[febio]', '[febio]\narg = []'), r'\[febio\].*arg'),
+            (VALID_CONFIG.replace('category = "mechanics"', 'category = "mechanics"\ncategorie = "x"'), r'cases.*entry 1.*categorie'),
+            (VALID_CONFIG.replace('{ input = "models/chem.feb" }', '{ input = "models/chem.feb", optons = "x" }'), r'cases.*entry 2.*files entry 1.*optons'),
+            (VALID_CONFIG.replace('rule = "process_runtime"', 'rule = "process_runtime"\nfail_on_diference = false'), r'statistics.*iterations.*fail_on_diference'),
+            (VALID_CONFIG.replace('rule = "process_runtime"', 'rule = "process_runtime"\nsource = "x"'), r'statistics.*source'),
+        ]
+        for content, message in variants:
+            with self.subTest(message=message):
+                self.config_path.write_text(content, encoding='utf-8')
+                with self.assertRaisesRegex(FEBioTestError, message):
+                    self.load(category='mechanics')
+
+    def test_recognized_statistic_options_and_environment_names(self):
+        from febiotest.config import _validate_config
+        rules = [
+            {'name': 'runtime', 'rule': 'process_runtime', 'fail_on_difference': False},
+            {'name': 'size', 'rule': 'file_size', 'source': 'x'},
+            {'name': 'hash', 'rule': 'file_hash', 'source': 'x', 'normalize': True},
+            {'name': 'pattern', 'rule': 'file_pattern', 'source': 'x', 'pattern': '(?VALUE)', 'type': 'integer', 'occurrence': 'last'},
+        ]
+        _validate_config({'febio': {'args': [], 'task': 'optimize'}, 'cases': [], 'statistics': rules,
+                          'environment': {'ANY_VARIABLE': 'value'}})
+
     def test_invalid_task_gold_path_and_empty_category_selection(self):
         for config, message in [
-            (VALID_CONFIG.replace('executable = "febio"', 'executable = "febio"\ntask = " "'), 'febio.task'),
+            (VALID_CONFIG.replace('[febio]', '[febio]\ntask = " "'), 'febio.task'),
         ]:
             self.config_path.write_text(config, encoding='utf-8')
             with self.subTest(message=message), self.assertRaisesRegex(FEBioTestError, message):
@@ -100,6 +146,17 @@ class ConfigTests(unittest.TestCase):
         settings = self.load(febio="other-febio", category="mechanics", filter=r"two\.feb$")
         self.assertEqual(settings.executable, "other-febio")
         self.assertEqual([case.identifier for case in settings.cases], ["models/two.feb"])
+
+    def test_user_default_and_named_override_with_portable_suite(self):
+        from febiotest.user_config import write_user_config
+        self.config_path.write_text(VALID_CONFIG, encoding='utf-8')
+        write_user_config({'release': 'release-command', 'develop': 'develop-command'}, 'release')
+        settings = self.load()
+        self.assertEqual((settings.executable, settings.febio_configuration), ('release-command', 'release'))
+        settings = self.load(febio='develop')
+        self.assertEqual((settings.executable, settings.febio_configuration), ('develop-command', 'develop'))
+        settings = self.load(febio='direct-command')
+        self.assertEqual((settings.executable, settings.febio_configuration), ('direct-command', None))
 
     def test_invalid_toml_and_missing_file_are_reported(self):
         for contents in ("[febio\n", None):
@@ -116,7 +173,6 @@ class ConfigTests(unittest.TestCase):
             ('args = ["-silent"]', 'args = "-silent"', "febio.args must be a list of strings"),
             ('fail_on_difference = true', 'fail_on_difference = "yes"', "fail_on_difference must be true or false"),
             ('category = "mechanics"', 'category = ""', "case category must be a nonempty string"),
-            ('executable = "febio"', 'executable = " "', "febio.executable must be a nonempty path"),
         ]
         for original, replacement, message in cases:
             with self.subTest(field=original):
@@ -156,11 +212,11 @@ class ConfigTests(unittest.TestCase):
         with self.assertRaisesRegex(FEBioTestError, "Duplicate case path"):
             self.load()
 
-    def test_case_objects_can_include_additional_fields(self):
+    def test_case_objects_reject_additional_fields(self):
         config = VALID_CONFIG.replace('{ input = "models/one.feb" }', '{ input = "models/one.feb", label = "one" }')
         self.config_path.write_text(config, encoding="utf-8")
-        self.assertEqual([case.identifier for case in self.load().cases],
-                         ["models/one.feb", "models/two.feb", "models/chem.feb"])
+        with self.assertRaisesRegex(FEBioTestError, "files entry 1.*label"):
+            self.load()
 
     def test_invalid_case_objects_are_rejected(self):
         for entry in ('"models/one.feb"', '{ input = "" }', '{ input = 123 }'):
@@ -171,13 +227,13 @@ class ConfigTests(unittest.TestCase):
                     self.load()
 
     def test_case_object_requires_input_field(self):
-        config = VALID_CONFIG.replace('{ input = "models/one.feb" }', '{ label = "one" }')
+        config = VALID_CONFIG.replace('{ input = "models/one.feb" }', '{ options = "one.ops" }')
         self.config_path.write_text(config, encoding="utf-8")
         with self.assertRaisesRegex(FEBioTestError, "must be a table with an input path"):
             self.load()
 
     def test_task_options_resolve_to_task_log(self):
-        config = VALID_CONFIG.replace('executable = "febio"', 'executable = "febio"\ntask = "optimize"')
+        config = VALID_CONFIG.replace('[febio]', '[febio]\ntask = "optimize"')
         config = config.replace('{ input = "models/one.feb" }',
                                 '{ input = "models/one.feb", options = "controls/one.ops" }')
         self.config_path.write_text(config, encoding="utf-8")

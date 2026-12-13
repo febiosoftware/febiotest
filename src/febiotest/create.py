@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 from .errors import FEBioTestError
 
-def create_config(output, pattern, overwrite=False, febio=None):
+def create_config(output, pattern, overwrite=False):
     """Create a minimal draft suite configuration."""
     output = Path(output)
     try:
@@ -15,10 +15,7 @@ def create_config(output, pattern, overwrite=False, febio=None):
         for path in files:
             relative = os.path.relpath(path, output.resolve().parent).replace(os.sep, "/")
             entries.append(f"  {{ input = {json.dumps(relative, ensure_ascii=False)} }},\n")
-        comment = '# Set the path to the FEBio executable.\n' if febio is None else ''
-        executable = json.dumps(febio if febio is not None else '', ensure_ascii=False)
-        content = (f'[febio]\n{comment}executable = {executable}\n\n'
-                   f'[[cases]]\ncategory = {category}\nfiles = [\n'
+        content = (f'[[cases]]\ncategory = {category}\nfiles = [\n'
                    + ''.join(entries) + ']\n')
         with output.open('w' if overwrite else 'x', encoding='utf-8', newline='\n') as stream:
             stream.write(content)

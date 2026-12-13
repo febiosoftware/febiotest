@@ -73,6 +73,7 @@ def write_test_results(settings, test_results, filepath, overwrite: bool = False
         "format_version": 1,
         "created_at": datetime.now(timezone.utc).isoformat(),
         "febio_executable": str(settings.executable),
+        "febio_configuration": getattr(settings, "febio_configuration", None),
         "febio_arguments": settings.arguments,
         "statistics": [{**rule, "fail_on_difference": rule.get("fail_on_difference", True)}
                        for rule in settings.statistics],

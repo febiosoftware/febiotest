@@ -1,8 +1,8 @@
 # FEBio test suites
 
 `febiotest` runs FEBio models, collects configured statistics, and compares
-them with a recorded gold standard. A suite is described by a TOML
-configuration file that you create for your FEBio installation and models.
+them with a recorded gold standard. A suite is described by a shareable TOML
+setup file; FEBio executable locations can be configured separately per user.
 
 ## Installation
 
@@ -29,6 +29,41 @@ python -m pip uninstall febiotest
 ```
 
 Uninstalling an editable installation does not delete the source repository.
+Pip also installs the `platformdirs` dependency.
+
+## Configuring FEBio executables
+
+Register executables once for use with suites anywhere on your filesystem:
+
+```powershell
+python -m febiotest config add release "C:/FEBio/bin/febio4.exe"
+python -m febiotest config add develop "C:/work/FEBio/bin/febio4.exe"
+python -m febiotest config default release
+python -m febiotest config list
+python -m febiotest config path
+```
+
+Use paths appropriate to your machine. `add` replaces an existing entry of the
+same name; paths containing a directory are made absolute relative to the
+current working directory. A bare command is looked up on `PATH` when run.
+The first entry added when no default is set becomes the default. Later additions
+leave the default unchanged; use `config default NAME` to change it. `config list`
+labels the default. `config remove NAME` removes an entry and clears the default
+if necessary.
+`config path` displays the per-user TOML file location, chosen using platform
+conventions. The settings are shared across suites and Python environments
+running under the same user and home environment.
+
+Select an entry for one run with `--febio develop`, or provide an executable
+path or command directly. An exact configuration name takes precedence over a
+command with the same name; use an explicit path to select that executable.
+Without `--febio`, the configured default is used. If no
+executable is selected, the runner explains how to configure one. An unknown
+name is treated as a path or command and will fail to launch if not found.
+The selected name and executable are displayed, and results record both as
+`febio_configuration` (null for direct selections) and `febio_executable`.
+The executable is resolved to an absolute path when possible; a path does not
+identify a build if the executable is later replaced.
 
 ## Creating a suite configuration
 
@@ -37,18 +72,17 @@ A draft configuration can be created from FEBio files in the current directory:
 ```powershell
 python -m febiotest create suite.toml
 python -m febiotest create suite.toml --glob "co*.feb"
-python -m febiotest create suite.toml --febio "path/to/febio4"
 ```
 
 The output file must not already exist unless `--overwrite` is supplied. The default glob is `*.feb`; the
 optional glob replaces it. The command reports an error if no files match.
-Set the executable (or supply it with `--febio`) and add statistics to the draft before
+Configure an executable as above and add statistics to the draft before
 running it, as described below. Input paths are relative to the output file.
 
 ## Running a suite
 
 A FEBio executable is required. Create a suite configuration as described
-below, using paths to your executable and models. Then run the suite from your
+below, using paths to your models. Then run the suite from your
 chosen working directory, replacing `path/to/suite.toml` with your
 configuration path:
 
@@ -70,7 +104,7 @@ for the run command's options. Each other command also supports `--help`.
 
 Options:
 
-- `--febio PATH` overrides the configured executable.
+- `--febio NAME_OR_PATH` selects a saved configuration, executable path, or command.
 - `--category NAME` selects a case category.
 - `--filter REGEX` selects cases whose input filename matches a Python regular
   expression. It can be combined with `--category`.
@@ -194,7 +228,9 @@ During a run, completed cases are flushed to `suite.recovery.jsonl` in the
 working directory. After interruption, rerun the same command with `--recover`
 to reuse recorded cases. The file is removed after the final output is written.
 To start over instead, remove the recovery file. Changes to the TOML file are
-rejected. Use the same command-line options when recovering: overrides and the
+rejected, as are changes to the selected executable or configuration name.
+Recovery files from older versions cannot be resumed after this update. Use the
+same command-line options when recovering: other overrides and the
 selected case list are not checked, and changing filters can associate saved
 results with the wrong cases.
 The flush does not guarantee survival of a power loss.
@@ -207,11 +243,10 @@ separately.
 ## Configuration
 
 A minimal suite might look like this. Replace the example paths with paths to
-your own executable and models:
+your own models:
 
 ```toml
 [febio]
-executable = "/path/to/febio4"
 args = ["-silent"] # optional; passed to every case
 
 [[cases]]
@@ -235,10 +270,14 @@ fail_on_difference = false
 ```
 
 Input and options paths are resolved relative to the TOML file. Command-line baseline, record, and output paths are relative to the current working directory. Remove `[gold_standard]` from existing suite files and pass its path using `--baseline` or `--record`.
-`febio.executable` and entries in `febio.args` are passed as supplied; use
-absolute paths where needed. Each case must be a table with a nonempty `input`
+Entries in `febio.args` are passed as supplied. Each case must be a table with a nonempty `input`
 path. A category groups cases for selection, and duplicate resolved input paths
-are rejected.
+are rejected. Unrecognized suite options are reported as errors, including
+options in cases excluded by a filter and options that do not apply to a
+statistic's rule. Environment variable names in `[environment]` are unrestricted
+apart from the validity rules below.
+The `[febio]` section is optional; omit it when no suite-wide arguments or task
+are needed. Without it, FEBio receives no additional arguments or task.
 
 ### Environment variables
 
@@ -262,7 +301,6 @@ may also specify an options file:
 
 ```toml
 [febio]
-executable = "/path/to/febio4"
 task = "optimize"
 
 [[cases]]

@@ -78,7 +78,7 @@ class RecoveryTests(unittest.TestCase):
         journal = RecoveryJournal(self.path, self.settings, False)
         journal.close()
         header = json.loads(self.path.read_text().splitlines()[0])
-        self.assertEqual(set(header), {'config', 'config_sha256'})
+        self.assertEqual(header['febio_executable'], 'febio')
         self.assertEqual(header['config'], 'suite.toml')
         with self.assertRaisesRegex(FEBioTestError, 'already exists'):
             RecoveryJournal(self.path, self.settings, False)
@@ -86,6 +86,10 @@ class RecoveryTests(unittest.TestCase):
         with self.assertRaisesRegex(FEBioTestError, 'does not match'):
             RecoveryJournal(self.path, self.settings, True)
         self.settings.config_path.write_text('test = true')
+        self.settings.executable = 'different'
+        with self.assertRaisesRegex(FEBioTestError, 'does not match'):
+            RecoveryJournal(self.path, self.settings, True)
+        self.settings.executable = 'febio'
         self.settings.arguments = ['changed']
         recovered = RecoveryJournal(self.path, self.settings, True)
         recovered.close()

@@ -15,8 +15,6 @@ class CreateTests(unittest.TestCase):
         self.assertEqual(args.output, Path('suite.toml'))
         self.assertEqual(args.glob, '*.feb')
         self.assertFalse(args.overwrite)
-        self.assertIsNone(args.febio)
-        self.assertEqual(_build_parser().parse_args(['create', 'suite.toml', '--febio', 'febio4']).febio, 'febio4')
         self.assertTrue(_build_parser().parse_args(['create', 'suite.toml', '--overwrite']).overwrite)
 
     def test_create_selects_files_and_resolves_relative_to_output(self):
@@ -29,22 +27,13 @@ class CreateTests(unittest.TestCase):
                 create_config(root / 'configs' / 'suite.toml', 'co*.feb')
             with (root / 'configs' / 'suite.toml').open('rb') as stream:
                 config = tomllib.load(stream)
-            self.assertEqual(config['febio']['executable'], '')
-            self.assertIn('# Set the path to the FEBio executable.', (root / 'configs' / 'suite.toml').read_text(encoding='utf-8'))
+            self.assertNotIn('febio', config)
             self.assertEqual(config['cases'], [{'category': 'suite', 'files': [
                 {'input': '../co one.feb'}]}])
 
-    def test_febio_executable_is_written_without_comment(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            (root / 'one.feb').touch()
-            output = root / 'suite.toml'
-            executable = r'C:\Program Files\FEBio\febio.exe'
-            with patch('pathlib.Path.cwd', return_value=root):
-                create_config(output, '*.feb', febio=executable)
-            content = output.read_text(encoding='utf-8')
-            self.assertEqual(tomllib.loads(content)['febio']['executable'], executable)
-            self.assertNotIn('# Set the path', content)
+    def test_create_rejects_febio_option(self):
+        with self.assertRaises(SystemExit):
+            _build_parser().parse_args(['create', 'suite.toml', '--febio', 'febio4'])
 
     def test_no_matches_and_existing_output_are_not_overwritten(self):
         with tempfile.TemporaryDirectory() as directory:

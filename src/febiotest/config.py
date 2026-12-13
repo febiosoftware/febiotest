@@ -2,6 +2,7 @@ import re
 import tomllib
 from .errors import FEBioTestError
 from .types import Case, Settings
+from .user_config import select_executable
 
 def _compile_filter(filter_str):
     """Compile the filter regular expression."""
@@ -20,14 +21,49 @@ def _read_config(config_path):
     except (OSError, tomllib.TOMLDecodeError) as error:
         raise FEBioTestError(f"Failed to load config file: {error}")
 
+
+def _check_options(table, allowed, location):
+    if isinstance(table, dict):
+        unknown = sorted(set(table) - allowed)
+        if unknown:
+            raise FEBioTestError(f"Unrecognized option(s) in {location}: " + ", ".join(repr(key) for key in unknown))
+
+
+def _check_suite_options(config):
+    """Check all suite entries, including cases excluded by filters."""
+    _check_options(config, {"febio", "cases", "statistics", "environment"}, "suite")
+    _check_options(config.get("febio"), {"args", "task"}, "[febio]")
+    cases = config.get("cases")
+    if isinstance(cases, list):
+        for group_index, group in enumerate(cases, 1):
+            location = f"[[cases]] entry {group_index}"
+            _check_options(group, {"category", "files"}, location)
+            if isinstance(group, dict) and isinstance(group.get("files"), list):
+                for file_index, entry in enumerate(group["files"], 1):
+                    _check_options(entry, {"input", "options"}, f"{location}, files entry {file_index}")
+    statistics = config.get("statistics")
+    if isinstance(statistics, list):
+        fields = {
+            "process_runtime": set(),
+            "file_size": {"source"},
+            "file_hash": {"source", "normalize"},
+            "file_pattern": {"source", "pattern", "type", "occurrence"},
+        }
+        for index, rule in enumerate(statistics, 1):
+            if isinstance(rule, dict):
+                kind = rule.get("rule")
+                specific = fields.get(kind, set().union(*fields.values())) if isinstance(kind, str) else set().union(*fields.values())
+                _check_options(rule, {"name", "rule", "fail_on_difference"} | specific,
+                               f"[[statistics]] entry {index} ({rule.get('name', '<unnamed>')!r})")
+
+
 def _validate_config(config):
     """Validate the structure and contents of the configuration."""
-    if "febio" not in config:
-        raise FEBioTestError("Missing 'febio' section in configuration")
     if "cases" not in config:
         raise FEBioTestError("Missing 'cases' section in configuration")
     if "statistics" not in config:
         raise FEBioTestError("Missing 'statistics' section in configuration")
+    _check_suite_options(config)
     # Validate the rule for each statistic
     names = set()
     for rule in config["statistics"]:
@@ -44,7 +80,9 @@ def _validate_config(config):
         if not isinstance(rule.get("fail_on_difference", True), bool):
             raise FEBioTestError(f"Statistic {rule.get('name', '<unnamed>')!r}: fail_on_difference must be true or false")
     # validate that the FEBio arguments are a list of strings
-    febio_config = config["febio"]
+    febio_config = config.get("febio", {})
+    if not isinstance(febio_config, dict):
+        raise FEBioTestError("febio must be a table")
     arguments = febio_config.get("args", [])
     if not isinstance(arguments, list) or not all(isinstance(arg, str) for arg in arguments):
         raise FEBioTestError("febio.args must be a list of strings")    
@@ -63,7 +101,7 @@ def _extract_cases(config, config_path, args):
     cases = []
     identifiers = set()
     # see if we have a task
-    task = config["febio"].get("task")
+    task = config.get("febio", {}).get("task")
     if task is not None and (not isinstance(task, str) or not task.strip()):
         raise FEBioTestError("febio.task must be a nonempty string if specified")
 
@@ -133,17 +171,13 @@ def load_config(args):
     # Now that we've read in the configuration, let's do some validation
     _validate_config(config)
  
-    # Determine the FEBio executable path, either from the command-line argument or the config file.
-    if args.febio is not None:
-        executable = args.febio
-    else:
-        executable = config["febio"]["executable"]
-    if not isinstance(executable, str) or not executable.strip():
-        raise FEBioTestError("febio.executable must be a nonempty path")
+    executable, configuration = select_executable(args.febio)
+    if configuration:
+        print(f"Using FEBio configuration: {configuration}")
     print(f"Using FEBio executable: {executable}")
 
     # See if the task is specified in the configuration.
-    task = config["febio"].get("task")
+    task = config.get("febio", {}).get("task")
     if task is not None and (not isinstance(task, str) or not task.strip()):
         raise FEBioTestError("febio.task must be a nonempty string if specified")
 
@@ -169,7 +203,7 @@ def load_config(args):
         raise FEBioTestError(f"Gold standard already exists: {gold_standard}; use --overwrite to replace it")
 
     # Return the fully constructed settings object.
-    arguments = config["febio"].get("args", [])
+    arguments = config.get("febio", {}).get("args", [])
     return Settings(executable, arguments, task, cases, config["statistics"],
                     args.record, gold_standard, args.overwrite, config_path.parent, filename_filter, args.category, config_path,
-                    {name: str(value) for name, value in config.get("environment", {}).items()}, args.output)
+                    {name: str(value) for name, value in config.get("environment", {}).items()}, args.output, configuration)

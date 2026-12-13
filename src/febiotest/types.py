@@ -29,3 +29,4 @@ class Settings:
     config_path: Path
     environment: dict[str, str] = field(default_factory=dict)
     output: Path | None = None
+    febio_configuration: str | None = None

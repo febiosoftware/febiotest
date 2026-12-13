@@ -11,7 +11,8 @@ def _header(settings):
         config_hash = hashlib.sha256(config.read_bytes()).hexdigest()
     except OSError as error:
         raise FEBioTestError(f"Cannot read configuration for recovery: {error}") from error
-    return {"config": config.name, "config_sha256": config_hash}
+    return {"config": config.name, "config_sha256": config_hash, "febio_executable": str(settings.executable),
+            "febio_configuration": getattr(settings, "febio_configuration", None)}
 
 
 class RecoveryJournal:

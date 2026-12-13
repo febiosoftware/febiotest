@@ -7,6 +7,7 @@ from .render import print_results
 from .compare import compare_saved_results
 from .create import create_config
 from .merge import merge_results
+from .user_config import config_command
 
 def main():
     """Main application entry point.
@@ -17,8 +18,11 @@ def main():
         # process command line
         args = process_cl_args()
 
+        if args.command == "config":
+            return config_command(args)
+
         if args.command == "create":
-            return create_config(args.output, args.glob, args.overwrite, args.febio)
+            return create_config(args.output, args.glob, args.overwrite)
         if args.command == "print":
             return print_results(args.results, args.baseline)
         if args.command == "compare":
