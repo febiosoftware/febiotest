@@ -1,4 +1,5 @@
 import argparse
+import re
 from pathlib import Path
 from .errors import FEBioTestError
 
@@ -27,6 +28,7 @@ def _build_parser():
     render = commands.add_parser("print", help="print saved results as a table")
     render.add_argument("results", type=Path, help="path to the results JSON file")
     render.add_argument("--baseline", type=Path, help="path to a baseline JSON file")
+    render.add_argument("--filter", help="select filenames matching this regular expression")
     compare = commands.add_parser("compare", help="recreate a comparison report from saved results")
     compare.add_argument("results", type=Path, help="path to the results JSON file")
     compare.add_argument("--baseline", type=Path, required=True, help="path to the baseline JSON file")
@@ -52,6 +54,11 @@ def _build_parser():
 def _validate_args(args):
     """Validate the command-line arguments for febiotest."""
 
+    if args.command == "print" and args.filter is not None:
+        try:
+            re.compile(args.filter)
+        except re.error as error:
+            raise FEBioTestError(f"invalid --filter regular expression: {error}") from error
     if args.command != "run":
         return
     if args.parallel is not None and args.parallel < 1:

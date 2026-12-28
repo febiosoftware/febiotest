@@ -71,6 +71,15 @@ class CommandLineTests(unittest.TestCase):
         self.assertFalse(args.record)
         self.assertFalse(args.overwrite)
 
+    def test_print_filter(self):
+        args = _build_parser().parse_args(["print", "results.json", "--filter", "chem.*"])
+
+        _validate_args(args)
+        self.assertEqual(args.filter, "chem.*")
+        invalid_args = _build_parser().parse_args(["print", "results.json", "--filter", "["])
+        with self.assertRaisesRegex(FEBioTestError, "invalid --filter regular expression"):
+            _validate_args(invalid_args)
+
     def test_config_is_required(self):
         for arguments in ([], ["run"], ["suite.toml"], ["print"], ["compare", "results.json"]):
             with self.subTest(arguments=arguments), redirect_stderr(StringIO()), self.assertRaises(SystemExit) as error:

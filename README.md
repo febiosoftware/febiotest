@@ -250,6 +250,7 @@ Display the table from a results file without running FEBio:
 ```powershell
 febiotest print suite.results.json
 febiotest print suite.results.json --baseline gold_standard.json
+febiotest print suite.results.json --filter "beam.*"
 ```
 
 With a baseline, the table shows differences and uses the saved results'
@@ -260,6 +261,9 @@ in the results file are displayed. Missing baseline values appear as `N/A`.
 This command prints only the table and does not create a comparison report.
 It succeeds even when values differ. Saved rule metadata supplies the same
 runtime and numeric formatting used during a run.
+Use `--filter REGEX` to display only cases whose saved input filename matches
+the Python regular expression; this uses the same filename matching behavior as
+`febiotest run --filter`.
 
 ## Comparing saved results
 

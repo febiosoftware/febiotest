@@ -1,4 +1,5 @@
 """Render saved results without running FEBio."""
+import re
 from pathlib import Path
 from .baseline import load_results, validate_statistic_coverage
 from .errors import FEBioTestError
@@ -84,8 +85,12 @@ def make_table_printer(statistics, cases):
     table_printer.print_headers()
     return table_printer
 
-def print_results(results_path, baseline_path=None):
+def print_results(results_path, baseline_path=None, filter=None):
     """Print the saved cases and, optionally, their baseline differences."""
+    try:
+        filename_filter = None if filter is None else re.compile(filter)
+    except re.error as error:
+        raise FEBioTestError(f"invalid --filter regular expression: {error}") from error
     try:
         rules, entries = load_results(results_path)
         baseline_entries = None
@@ -95,11 +100,14 @@ def print_results(results_path, baseline_path=None):
     except (FEBioTestError, ValueError) as error:
         raise FEBioTestError(f"Unable to read results: {error}") from error
 
+    selected_entries = ((identifier, entry) for identifier, entry in entries.items()
+                        if filename_filter is None or filename_filter.search(Path(identifier).name))
+    selected_entries = dict(selected_entries)
     cases = [Case(Path(identifier), identifier, entry.get("category"))
-             for identifier, entry in entries.items()]
+             for identifier, entry in selected_entries.items()]
     # The saved identifiers, not the files' locations, identify matching cases.
     table = make_table_printer(rules, cases)
-    for case, entry in zip(cases, entries.values()):
+    for case, entry in zip(cases, selected_entries.values()):
         baseline = (None if baseline_entries is None else
                     {case.path: baseline_entries[case.identifier]} if case.identifier in baseline_entries else {})
         table.print_row(_format_table_row(rules, case, entry["results"], baseline),

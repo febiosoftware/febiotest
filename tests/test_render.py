@@ -69,3 +69,14 @@ class PrintResultsTests(unittest.TestCase):
             with redirect_stdout(StringIO()) as output, redirect_stderr(StringIO()):
                 self.assertEqual(print_results(path), 0)
             self.assertIn('File', output.getvalue())
+
+    def test_filter_selects_matching_input_filenames(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'results.json'
+            path.write_text(json.dumps({'format_version': 1, 'statistics': [], 'cases': [
+                {'input': 'chem/first.feb', 'results': []},
+                {'input': 'mechanics/second.feb', 'results': []}]}), encoding='utf-8')
+            with redirect_stdout(StringIO()) as output, redirect_stderr(StringIO()):
+                self.assertEqual(print_results(path, filter='first\\.feb$'), 0)
+            self.assertIn('first', output.getvalue())
+            self.assertNotIn('second', output.getvalue())

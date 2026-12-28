@@ -24,7 +24,7 @@ def main():
         if args.command == "create":
             return create_config(args.output, args.glob, args.overwrite, args.template)
         if args.command == "print":
-            return print_results(args.results, args.baseline)
+            return print_results(args.results, args.baseline, args.filter)
         if args.command == "compare":
             return compare_saved_results(args.results, args.baseline)
         if args.command == "merge":
