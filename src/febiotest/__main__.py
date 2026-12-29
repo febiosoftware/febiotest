@@ -6,6 +6,7 @@ from .test import run_test_suite
 from .render import print_results
 from .compare import compare_saved_results
 from .create import create_config
+from .add import add_cases
 from .merge import merge_results
 from .user_config import config_command
 
@@ -23,6 +24,8 @@ def main():
 
         if args.command == "create":
             return create_config(args.output, args.glob, args.overwrite, args.template)
+        if args.command == "add":
+            return add_cases(args.config, args.glob, args.category)
         if args.command == "print":
             return print_results(args.results, args.baseline, args.filter)
         if args.command == "compare":

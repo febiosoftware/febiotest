@@ -29,6 +29,7 @@ class CreateTests(unittest.TestCase):
                 create_config(root / 'configs' / 'suite.toml', 'co*.feb')
             with (root / 'configs' / 'suite.toml').open('rb') as stream:
                 config = tomllib.load(stream)
+            self.assertIn('{ input = "../co one.feb" }', (root / 'configs' / 'suite.toml').read_text(encoding='utf-8'))
             self.assertEqual(set(config), {'cases'})
             self.assertEqual(config['cases'], [{'category': 'suite', 'files': [
                 {'input': '../co one.feb'}]}])

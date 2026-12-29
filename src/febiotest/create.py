@@ -5,6 +5,12 @@ import tomlkit
 from tomlkit.exceptions import TOMLKitError
 from .errors import FEBioTestError
 
+def file_entry(relative):
+    """Create an inline case entry with spaces inside its braces."""
+    entry = tomlkit.parse('entry = { input = "" }')['entry']
+    entry['input'] = relative
+    return entry
+
 def create_config(output, pattern, overwrite=False, template=None):
     """Create a draft suite configuration, optionally from a TOML template."""
     output = Path(output)
@@ -27,9 +33,7 @@ def create_config(output, pattern, overwrite=False, template=None):
         entries = tomlkit.array().multiline(True)
         for path in files:
             relative = os.path.relpath(path, output.resolve().parent).replace(os.sep, "/")
-            entry = tomlkit.inline_table()
-            entry.add('input', relative)
-            entries.append(entry)
+            entries.append(file_entry(relative))
         group.add('files', entries)
         cases = tomlkit.aot()
         cases.append(group)

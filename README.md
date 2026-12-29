@@ -10,6 +10,7 @@ FEBio executable locations are configured separately for each user.
   - [Running the unit tests](#running-the-unit-tests)
 - [Configuring FEBio executables](#configuring-febio-executables)
 - [Creating a suite configuration](#creating-a-suite-configuration)
+- [Adding files to a suite](#adding-files-to-a-suite)
 - [Running a suite](#running-a-suite)
 - [Merging saved results into a gold standard](#merging-saved-results-into-a-gold-standard)
 - [Printing saved results](#printing-saved-results)
@@ -127,6 +128,21 @@ running it.
 
 A suite without statistics can run cases and produce FEBio output files.
 Recording or comparing a baseline requires at least one configured statistic.
+
+## Adding files to a suite
+
+Add matching FEBio files to an existing suite by specifying a glob and category:
+
+```powershell
+febiotest add suite.toml --glob "pl*.feb" --category plasticity
+```
+
+Both `--glob` and `--category` are required. The glob is evaluated from the
+current working directory, and input paths are stored relative to the suite
+file. The command adds files to the named category or creates it if needed.
+Files already in that category are skipped; a file belonging to another
+category causes an error. The command also reports an error if no files match.
+Existing suite settings and comments are retained.
 
 ## Running a suite
 
