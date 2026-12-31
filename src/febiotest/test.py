@@ -30,7 +30,7 @@ def write_comparison_report(differences, report_path):
     print(f"Comparison report written to: {report_path}")
 
 
-def run_test_suite(settings, parallel=None, recover=False):
+def run_test_suite(settings, parallel=None, recover=False, force_color=False):
     """Run the test suite and report elapsed time."""
     start = time.monotonic()
     try:
@@ -57,7 +57,7 @@ def run_test_suite(settings, parallel=None, recover=False):
 
         # Run all test cases and collect their results.
         try:
-            failed_cases, cases_results = run_all_cases(settings, results_path, baseline, parallel, journal)
+            failed_cases, cases_results = run_all_cases(settings, results_path, baseline, parallel, journal, force_color)
             status = finalize_results(settings, failed_cases, cases_results, baseline, results_path)
         finally:
             journal.close()
@@ -67,9 +67,9 @@ def run_test_suite(settings, parallel=None, recover=False):
         elapsed = time.monotonic() - start
         print(f"Test suite complete in {elapsed:.2f} seconds")
 
-def run_all_cases(settings, results_path, baseline, parallel=None, journal=None) -> tuple[set, list]:
+def run_all_cases(settings, results_path, baseline, parallel=None, journal=None, force_color=False) -> tuple[set, list]:
     """Run all test cases and collect their results."""
-    table_printer = make_table_printer(settings.statistics, settings.cases)
+    table_printer = make_table_printer(settings.statistics, settings.cases, force_color)
 
     return _run_parallel(settings, results_path, baseline, table_printer,
                          1 if parallel is None else parallel, journal)

@@ -66,10 +66,10 @@ def _format_table_row(rules, case, results, baseline=None):
 
     return row
 
-def make_table_printer(statistics, cases):
+def make_table_printer(statistics, cases, force_color=False):
     """Create the table shared by live runs and saved results."""
     table_printer = TablePrinter(num_columns=len(statistics) + 2)
-    table_printer.set_color_enabled(True)
+    table_printer.set_color_enabled(True, force=force_color)
     table_printer.set_alignments(["left", "right"] + ["right"] * len(statistics))
     headers = ["File", "Status", *(rule["name"] + ("" if rule.get("fail_on_difference", True) else "*") for rule in statistics)]
     table_printer.set_headers(headers)
@@ -85,7 +85,7 @@ def make_table_printer(statistics, cases):
     table_printer.print_headers()
     return table_printer
 
-def print_results(results_path, baseline_path=None, filter=None):
+def print_results(results_path, baseline_path=None, filter=None, force_color=False):
     """Print the saved cases and, optionally, their baseline differences."""
     try:
         filename_filter = None if filter is None else re.compile(filter)
@@ -106,7 +106,7 @@ def print_results(results_path, baseline_path=None, filter=None):
     cases = [Case(Path(identifier), identifier, entry.get("category"))
              for identifier, entry in selected_entries.items()]
     # The saved identifiers, not the files' locations, identify matching cases.
-    table = make_table_printer(rules, cases)
+    table = make_table_printer(rules, cases, force_color)
     for case, entry in zip(cases, selected_entries.values()):
         baseline = (None if baseline_entries is None else
                     {case.path: baseline_entries[case.identifier]} if case.identifier in baseline_entries else {})

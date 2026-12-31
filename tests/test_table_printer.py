@@ -68,6 +68,16 @@ class TablePrinterTests(unittest.TestCase):
         self.assertEqual(output.getvalue(), "one\ntwo\n")
         self.assertEqual(warning.getvalue(), "Warning: color printing is not supported.\n")
 
+    def test_force_color_bypasses_detection(self):
+        table = TablePrinter(1)
+        output, warning = StringIO(), StringIO()
+        with redirect_stdout(output), redirect_stderr(warning), patch.object(table, "_supports_color") as check:
+            table.set_color_enabled(True, force=True)
+            table.print_row(["ok"], ["32"])
+        self.assertEqual(output.getvalue(), "\x1b[32mok\x1b[0m\n")
+        self.assertEqual(warning.getvalue(), "")
+        check.assert_not_called()
+
     def test_redirected_or_dumb_terminal_has_no_color(self):
         self.assertFalse(TablePrinter._supports_color(SimpleNamespace(isatty=lambda: False)))
         with patch.dict("os.environ", {"TERM": "dumb"}):

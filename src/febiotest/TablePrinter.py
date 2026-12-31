@@ -50,11 +50,11 @@ class TablePrinter:
                 return False
         return True
 
-    def set_color_enabled(self, enabled: bool) -> None:
+    def set_color_enabled(self, enabled: bool, force: bool = False) -> None:
         """Enable color when supported, or disable it without a capability check."""
         self.color_enabled = False
         if enabled:
-            self.color_enabled = self._supports_color(sys.stdout)
+            self.color_enabled = force or self._supports_color(sys.stdout)
             if not self.color_enabled:
                 print("Warning: color printing is not supported.", file=sys.stderr)
 

@@ -27,7 +27,7 @@ def main():
         if args.command == "add":
             return add_cases(args.config, args.glob, args.category)
         if args.command == "print":
-            return print_results(args.results, args.baseline, args.filter)
+            return print_results(args.results, args.baseline, args.filter, args.force_color)
         if args.command == "compare":
             return compare_saved_results(args.results, args.baseline)
         if args.command == "merge":
@@ -36,7 +36,7 @@ def main():
             # Load settings and prepare the test environment.
             settings = load_config(args)
             # run the test suite and write results
-            return run_test_suite(settings, args.parallel, args.recover)
+            return run_test_suite(settings, args.parallel, args.recover, args.force_color)
 
         # If no command matched, print usage (we shouldn't get here, but just in case)
         print("No valid command provided.", file=sys.stderr)

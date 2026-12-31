@@ -181,6 +181,7 @@ Options:
 - `--parallel N` runs up to N FEBio processes at once (N must be a positive
   integer). Without this option, cases run one at a time.
 - `--recover` resumes an interrupted run with the same configuration and selection.
+- `--force-color` emits ANSI colors even when output is not detected as a supported terminal.
 
 For example, `febiotest run suite.toml --parallel 4` runs up to four
 cases concurrently. FEBio processes may themselves use multiple threads, so
@@ -231,6 +232,10 @@ that do not. An asterisk (`*`) in a statistic header means its
 `fail_on_difference` setting is `false`, so differences in that column do not
 fail the comparison. Without a baseline there are no comparison colors.
 
+Use `--force-color` to include ANSI color codes in captured output, such as a
+GitHub Actions log: `febiotest run suite.toml --force-color`. Viewers that do
+not interpret ANSI codes may display the codes as text.
+
 Results and gold standards use format version 1. Their `statistics` array
 contains the complete configured statistic entries, including their rule-specific
 fields. Each entry also includes the effective `fail_on_difference` value,
@@ -267,7 +272,10 @@ Display the table from a results file without running FEBio:
 febiotest print suite.results.json
 febiotest print suite.results.json --baseline gold_standard.json
 febiotest print suite.results.json --filter "beam.*"
+febiotest print suite.results.json --force-color
 ```
+
+`--force-color` enables ANSI colors even when output is captured, as with `run`.
 
 With a baseline, the table shows differences and uses the saved results'
 `fail_on_difference` policies for colors and `*` column markers, as in a run.
